@@ -62,6 +62,15 @@ KNOWN_BRANDS: List[str] = [
     "Sembo",
     "K'NEX",
     "Banbao",
+    "Pantasy",
+    "JMBricklayer",
+    "JIE STAR",
+    "Wange",
+    "Qman",
+    "Enlighten",
+    "Kazi",
+    "Xingbao",
+    "LOZ",
     # Xe mô hình & Đua xe (Die-cast & RC Models)
     "Hot Wheels",
     "Matchbox",
@@ -70,13 +79,24 @@ KNOWN_BRANDS: List[str] = [
     "Maisto",
     "Bburago",
     "Mini GT",
+    "Inno64",
+    "Tarmac Works",
+    "Kaido House",
+    "M2 Machines",
     "Greenlight",
     "Johnny Lightning",
     "Jada Toys",
+    "Welly",
+    "Motor Max",
     "AutoArt",
     "Kyosho",
     "Tamiya",
     "Siku",
+    "Solido",
+    "Norev",
+    "Schuco",
+    "Minichamps",
+    "Spark",
     "Hasegawa",
     "Aoshima",
     "Fujimi",
@@ -120,10 +140,28 @@ KNOWN_BRANDS: List[str] = [
     "Figma",
     "Kotobukiya",
     "Banpresto",
+    "Max Factory",
+    "Kaiyodo",
+    "Aniplex",
+    "FuRyu",
     "Medicom Toy",
     "McFarlane Toys",
     "NECA",
     "Hot Toys",
+    "Sideshow",
+    "Threezero",
+    "Storm Collectibles",
+    "Mezco Toyz",
+    "Super7",
+    "Hiya Toys",
+    "Beast Kingdom",
+    "52TOYS",
+    "Finding Unicorn",
+    "TNT Space",
+    "Rolife",
+    "Robotime",
+    "Squishmallows",
+    "Jellycat",
     "Schleich",
     "Papo",
     "Mego",
@@ -139,6 +177,11 @@ KNOWN_BRANDS: List[str] = [
     "TMNT",
     "Disney",
     "Ben 10",
+    "Robocar Poli",
+    "Tobot",
+    "Miniforce",
+    "Super Wings",
+    "Paw Patrol",
     # Đồ chơi trẻ em, Mầm non & Giáo dục (Infant, Preschool & Creative)
     "Fisher-Price",
     "VTech",
@@ -150,6 +193,13 @@ KNOWN_BRANDS: List[str] = [
     "Crayola",
     "Kinetic Sand",
     "Nerf",
+    "ZURU",
+    "X-Shot",
+    "Dart Zone",
+    "Brio",
+    "Hape",
+    "Janod",
+    "Bruder",
     "Spin Master",
     "Moose Toys",
     "WowWee",
@@ -173,7 +223,8 @@ BRAND_PRODUCT_LINES: Dict[str, List[str]] = {
         "Marvel Super Heroes", "Batman", "Classic", "Botanical Collection", "Ideas",
         "Mindstorms", "Bionicle", "Monkie Kid", "Dreamzzz", "DC", "Minecraft",
         "Jurassic World", "Super Mario", "Sonic the Hedgehog", "Avatar", "Disney Princess",
-        "Minifigures", "Speed", "Space", "Castle", "Pirates"
+        "Minifigures", "Speed", "Space", "Castle", "Pirates", "BrickHeadz",
+        "Creator 3in1", "City Space", "Fortnite", "Animal Crossing"
     ],
     "Hot Wheels": [
         "Monster Trucks", "Track Stars", "Premium", "Car Culture", "Boulevard",
@@ -184,7 +235,8 @@ BRAND_PRODUCT_LINES: Dict[str, List[str]] = {
         "Elite 64", "Retro Entertainment", "Pop Culture", "Color Shifters",
         "Action", "City", "Speed Machines", "Character Cars",
         "The Haulinator", "Haulinator", "Bone Shaker", "Twin Mill", "Deora",
-        "Rodger Dodger", "Sharkruiser", "Fast-Bed Hauler", "Baja Truck"
+        "Rodger Dodger", "Sharkruiser", "Fast-Bed Hauler", "Baja Truck",
+        "Track Builder", "Color Reveal", "Ultra Hots", "Skate", "HW Hot Trucks"
     ],
     "Bandai": [
         "Gundam", "Gunpla", "High Grade", "HG", "Master Grade", "MG", "Real Grade", "RG",
@@ -192,7 +244,8 @@ BRAND_PRODUCT_LINES: Dict[str, List[str]] = {
         "Tamashii Nations", "S.H.Figuarts", "Chogokin", "Robot Spirits",
         "Figure-rise Standard", "Pokemon Plamo", "30 Minutes Missions", "30MM",
         "30 Minutes Sisters", "30MS", "SMP", "Digimon", "Dragon Ball Super",
-        "Gundam Universe", "Metal Build", "Witch from Mercury", "Iron-Blooded Orphans"
+        "Gundam Universe", "Metal Build", "Witch from Mercury", "Iron-Blooded Orphans",
+        "MG Ver.Ka", "MGEX", "HGUC", "Ichiban Kuji", "Soul of Chogokin", "S.H.MonsterArts"
     ],
     "Transformers": [
         "Studio Series", "Generations", "Legacy", "Legacy United", "Legacy Evolution",
@@ -201,7 +254,7 @@ BRAND_PRODUCT_LINES: Dict[str, List[str]] = {
     ],
     "Nerf": [
         "Elite", "Elite 2.0", "Ultra", "Mega", "Mega XL", "Rival", "Hyper",
-        "Super Soaker", "Modulus", "Darts", "Gelfire", "Pro Gelfire", "Zombie Strike"
+        "Super Soaker", "Modulus", "Darts", "Gelfire", "Pro Gelfire", "Zombie Strike", "Dart Zone"
     ],
     "Matchbox": [
         "Moving Parts", "Collector", "Convoys", "Working Rigs", "Power Grabs",
@@ -213,7 +266,8 @@ BRAND_PRODUCT_LINES: Dict[str, List[str]] = {
     ],
     "Pop Mart": [
         "Skullpanda", "Dimoo", "Molly", "The Monsters", "Labubu", "Hirono",
-        "Sweet Bean", "Crybaby", "Pucky", "Nyota", "Zsiga"
+        "Sweet Bean", "Crybaby", "Pucky", "Nyota", "Zsiga", "Hacipupu",
+        "LiLiOS", "Peach Riot", "Mega Collection", "Space Molly"
     ],
     "Mattel": [
         "Hot Wheels", "Matchbox", "Barbie", "Monster High", "Polly Pocket",
@@ -223,6 +277,18 @@ BRAND_PRODUCT_LINES: Dict[str, List[str]] = {
         "Transformers", "Nerf", "Marvel Legends", "Star Wars The Black Series",
         "Power Rangers", "Play-Doh", "Monopoly", "G.I. Joe", "Dungeons & Dragons",
         "Black Series", "Vintage Collection", "GI Joe Classified"
+    ],
+    "ZURU": [
+        "X-Shot", "5 Surprise", "Mini Brands", "Smashers", "Robo Alive", "Rainbocorns", "Skins"
+    ],
+    "Spin Master": [
+        "Paw Patrol", "Bakugan", "Monster Jam", "Tech Deck", "Air Hogs", "Kinetic Sand", "Bitzee"
+    ],
+    "Schleich": [
+        "Farm World", "Wild Life", "Dinosaurs", "Eldrador Creatures", "Horse Club", "bayala"
+    ],
+    "Playmobil": [
+        "City Action", "City Life", "Country", "Novelmore", "Family Fun", "Princess"
     ],
     "Tamiya": [
         "Mini 4WD", "Masterwork Collection", "Military Miniature", "RC Car",
@@ -241,60 +307,158 @@ KNOWN_PRODUCT_LINES: List[str] = sorted(
 # DANH SÁCH TỪ DỪNG / CẢNH BÁO BẢO HỘ TRÊN VỎ HỘP ĐỒ CHƠI (STOPWORDS)
 # ==============================================================================
 STOPWORDS: Set[str] = {
-    # Tiếng Anh - Cảnh báo an toàn & độ tuổi
+    # =========================================================================
+    # 1. TIẾNG ANH - CẢNH BÁO AN TOÀN, ĐỘ TUỔI & QUY CÁCH SỬ DỤNG
+    # =========================================================================
     "warning",
     "choking hazard",
     "small parts",
     "not for children",
+    "not suitable for children",
     "under 3 years",
+    "under 36 months",
     "keep out of reach",
+    "keep away from fire",
     "adult supervision",
+    "adult supervision required",
+    "adult assembly required",
+    "contains small balls",
+    "strangulation hazard",
+    "functional sharp points",
     "safety",
     "caution",
     "attention",
     "achtung",
     "aviso",
+    "advertencia",
+    "avvertenza",
     "ages",
     "age",
     "years",
     "year",
     "months",
-    # Tiếng Anh - Quy cách đóng gói & sản xuất
+    "for ages",
+    "years and up",
+    # =========================================================================
+    # 2. CẢNH BÁO ĐA NGÔN NGỮ (PHÁP, ĐỨC, TÂY BAN NHA, Ý, BỒ ĐÀO NHA)
+    # =========================================================================
+    "danger d'etouffement",
+    "petits elements",
+    "ne convient pas",
+    "aux enfants",
+    "de moins de 36 mois",
+    "de moins de 3 ans",
+    "garder hors de portee",
+    "sous la surveillance d'un adulte",
+    "erstickungsgefahr",
+    "kleinteile",
+    "nicht fur kinder",
+    "unter 36 monaten",
+    "unter 3 jahren",
+    "peligro de asfixia",
+    "piezas pequenas",
+    "no conviene para ninos",
+    "menores de 3 anos",
+    "menores de 36 meses",
+    "rischio di soffocamento",
+    "piccole parti",
+    "non adatto a bambini",
+    "nao recomendavel",
+    "partes pequenas",
+    # =========================================================================
+    # 3. QUY CÁCH ĐÓNG GÓI, SẢN XUẤT & BÁN LẺ
+    # =========================================================================
     "pieces",
     "pcs",
+    "teil",
+    "pièces",
+    "piezas",
+    "pezzi",
     "new",
     "item",
+    "item no",
     "no",
     "toy",
     "toys",
     "model kit",
+    "each sold separately",
+    "colors may vary",
+    "colors and decorations may vary",
+    "contents may vary",
+    "subject to availability",
+    "se venden por separado",
+    "vendus separement",
+    "batteries included",
+    "batteries not included",
+    "battery operated",
+    "requires batteries",
+    "piles non fournies",
+    "non toxic",
+    "instructions included",
+    "actual size",
+    "scale",
+    # =========================================================================
+    # 4. TIÊU CHUẨN, KIỂM ĐỊNH & PHÁP LÝ (STANDARDS & REGULATIONS)
+    # =========================================================================
+    "conforms to",
+    "conforms to the safety requirements",
+    "meets safety requirements",
+    "astm",
+    "astm f963",
+    "en71",
+    "en 71",
+    "iso 8124",
+    "cpsia",
+    "ce",
+    "ukca",
+    "ccc",
+    "nom",
+    "qcvn",
+    "all rights reserved",
+    "tous droits reserves",
+    "todos los derechos reservados",
+    "trademark",
+    "trade mark",
+    "marques deposees",
+    "marcas registradas",
+    "deposee",
+    "déposée",
+    "registrada",
+    "pat",
+    "patent",
+    "patente",
+    "patented",
+    "reg u.s. pat",
+    # =========================================================================
+    # 5. XUẤT XỨ, NHÃN MÁC & MÃ LÔ SẢN XUẤT (MANUFACTURER & BATCH NO)
+    # =========================================================================
     "made in china",
     "made in vietnam",
     "made in thailand",
     "made in japan",
     "made in indonesia",
-    "all rights reserved",
+    "made in malaysia",
+    "made in mexico",
+    "made in poland",
+    "made in czech",
+    "made in denmark",
+    "fabrique en chine",
+    "fabrique au vietnam",
+    "fabricado en",
+    "hergestellt in",
+    "prodotto in",
+    "hecho en",
     "distributed by",
-    "customer service",
-    "each sold separately",
-    "colors may vary",
-    "contents may vary",
-    "batteries included",
-    "batteries not included",
-    "battery operated",
-    "non toxic",
-    "instructions included",
-    "conforms to",
-    "astm",
-    "en71",
-    "ce",
-    "recycle",
-    "barcode",
-    "www",
-    "com",
-    "http",
-    "https",
-    # Mẫu nhãn mác, quy chuẩn pháp lý & mảnh vụn chữ bao bì (Mattel, Hasbro, v.v.)
+    "distribué par",
+    "distribuido por",
+    "distr",
+    "distributed",
+    "imported by",
+    "importé par",
+    "importado por",
+    "imported",
+    "importer",
+    "importeur",
     "lote",
     "lot",
     "lotte",
@@ -302,43 +466,46 @@ STOPWORDS: Set[str] = {
     "lottem",
     "batch",
     "batch no",
+    "batch code",
     "asst",
     "asstd",
     "assortment",
     "assorti",
-    "marca",
-    "marque",
-    "deposee",
-    "déposée",
-    "registrada",
-    "trademark",
-    "trade mark",
-    "pat",
-    "patent",
-    "patente",
-    "patented",
-    "reg u.s. pat",
-    "distr",
-    "distributed",
-    "distribué",
-    "distribuido",
-    "importado",
-    "importé",
-    "imported",
-    "importer",
-    "importeur",
-    "fabricado",
-    "fabriqué",
-    "hergestellt",
-    "prodotto",
-    "hecho en",
     "die-cast",
     "diecast",
+    "metal",
     "cast",
-    "service",
+    "recycle",
+    "info-tri",
+    "point vert",
+    "barcode",
+    "upc",
+    "ean",
+    "qr code",
+    "scan here",
+    "www",
+    "com",
+    "http",
+    "https",
+    "mar",
+    "marc",
+    "marq",
+    "otte",
+    "dr",
+    "inc",
+    "ltd",
+    "gmbh",
+    "b.v.",
+    # =========================================================================
+    # 6. DỊCH VỤ KHÁCH HÀNG & LIÊN HỆ BẢO HÀNH
+    # =========================================================================
+    "customer service",
+    "customer care",
     "consumidor",
     "consumer",
     "consommateur",
+    "service consommateur",
+    "atencion al cliente",
     "service.mattel.com",
     "service.mattel",
     "mattel europa",
@@ -346,35 +513,45 @@ STOPWORDS: Set[str] = {
     "mattel canada",
     "mattel australia",
     "mattel inc",
-    "mar",
-    "marc",
-    "marq",
-    "otte",
-    "dr",
-    # Tiếng Việt - Cảnh báo an toàn
+    "hasbro consumer care",
+    # =========================================================================
+    # 7. TIẾNG VIỆT - CẢNH BÁO AN TOÀN & THÔNG TIN SẢN PHẨM CHÍNH HÃNG
+    # =========================================================================
     "cảnh báo",
     "nguy cơ nghẹt thở",
+    "nguy cơ hóc dị vật",
     "chi tiết nhỏ",
     "không thích hợp cho trẻ",
+    "không thích hợp cho trẻ dưới",
     "trẻ dưới 3 tuổi",
+    "trẻ dưới 36 tháng",
     "độ tuổi",
     "tuổi",
+    "năm tuổi",
+    "tháng tuổi",
     "hướng dẫn sử dụng",
     "giám sát của người lớn",
-    # Tiếng Việt - Thông tin sản phẩm & xuất xứ
+    "giữ xa nguồn nhiệt",
     "xuất xứ",
     "nơi sản xuất",
     "sản xuất tại",
     "nhập khẩu bởi",
+    "nhập khẩu và phân phối bởi",
     "nhà phân phối",
     "thành phần",
     "thông số kỹ thuật",
     "tiêu chuẩn",
     "năm sản xuất",
+    "tháng sản xuất",
+    "ngày sản xuất",
     "đồ chơi trẻ em",
     "hộp đồ chơi",
     "mảnh ghép",
     "chi tiết",
+    "hướng dẫn bảo quản",
+    "công ty tnhh",
+    "công ty cổ phần",
+    "nhãn phụ",
 }
 
 
@@ -647,14 +824,35 @@ def is_noise_text(text: str) -> bool:
     if re.search(r"^[A-Z]{3,}[a-z]{1,2}$", clean_strip):
         return True
 
+    # Chuẩn hóa khoảng trắng và dấu câu để so khớp từ dừng chính xác
+    lower_clean_spaces = re.sub(r"['\-_.:/]", " ", lower)
+    lower_clean_spaces = re.sub(r"\s+", " ", lower_clean_spaces).strip()
+    lower_ascii_clean = re.sub(r"['\-_.:/]", " ", lower_ascii)
+    lower_ascii_clean = re.sub(r"\s+", " ", lower_ascii_clean).strip()
+
     # Kiểm tra các cụm cảnh báo an toàn / quy chuẩn sản xuất trên vỏ hộp
     for stop in STOPWORDS:
         stop_ascii = strip_vietnamese_accents(stop)
+        stop_clean = re.sub(r"['\-_.:/]", " ", stop)
+        stop_clean = re.sub(r"\s+", " ", stop_clean).strip()
+        stop_ascii_clean = re.sub(r"['\-_.:/]", " ", stop_ascii)
+        stop_ascii_clean = re.sub(r"\s+", " ", stop_ascii_clean).strip()
+
         # Nếu dòng khớp trọn vẹn từ dừng
-        if lower == stop or lower_ascii == stop_ascii:
+        if (
+            lower == stop
+            or lower_ascii == stop_ascii
+            or lower_clean_spaces == stop_clean
+            or lower_ascii_clean == stop_ascii_clean
+        ):
             return True
         # Nếu dòng chứa các cụm cảnh báo an toàn / pháp lý đặc trưng
-        if len(stop) >= 5 and (stop in lower or stop_ascii in lower_ascii):
+        if len(stop) >= 5 and (
+            stop in lower
+            or stop_ascii in lower_ascii
+            or stop_clean in lower_clean_spaces
+            or stop_ascii_clean in lower_ascii_clean
+        ):
             return True
 
     # Từ ngắn (len <= 4) không chứa nguyên âm (nhiễu ký tự OCR vô nghĩa)

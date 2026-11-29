@@ -52,21 +52,31 @@ except ImportError:
 # Bộ từ điển thuật ngữ đồ chơi phổ biến để chấm điểm ưu tiên từ khóa tìm kiếm
 TOY_VOCABULARY = {
     # Thuật ngữ chung
-    "toy", "toys", "đồ", "chơi", "do", "choi", "đồchơi",
-    # Thương hiệu
+    "toy", "toys", "đồ", "chơi", "do", "choi", "đồchơi", "playset", "kit", "pack",
+    # Thương hiệu & dòng phổ biến
     "lego", "hot", "wheels", "hotwheels", "hotwheel", "barbie", "bandai",
     "gundam", "transformers", "hasbro", "mattel", "fisher", "price", "nerf",
     "playmobil", "funko", "tomica", "disney", "marvel", "pokemon", "tamiya",
-    "kyosho", "matchbox", "majorette", "maisto", "bburago", "sluban",
-    # Loại phương tiện & đồ chơi
+    "kyosho", "matchbox", "majorette", "maisto", "bburago", "sluban", "pop", "mart",
+    "zuru", "x-shot", "schleich", "crayola", "spin", "master",
+    # Loại phương tiện
     "car", "cars", "truck", "trucks", "train", "trains", "plane", "planes",
-    "robot", "robots", "vehicle", "vehicles", "series", "diy", "construction",
-    "builder", "builders", "building", "racing", "speed", "city", "police",
-    "fire", "action", "figure", "figures", "blocks", "block", "model", "kit",
-    "set", "diecast", "scale", "express", "passenger", "gunpla", "track",
-    "rc", "remote", "control", "drone", "puzzle", "game", "monster",
+    "vehicle", "vehicles", "racing", "speed", "hypercar", "supercar", "muscle",
+    "convertible", "suv", "motorcycle", "helicopter", "submarine", "spaceship",
+    "crawler", "trailer", "loader", "excavator", "bulldozer", "forklift", "hauler",
+    # Loại sản phẩm & Đồ chơi mô hình
+    "robot", "robots", "series", "diy", "construction", "builder", "builders",
+    "building", "city", "police", "fire", "action", "figure", "figures",
+    "blocks", "block", "brick", "bricks", "model", "diecast", "scale", "track",
+    "rc", "remote", "control", "drone", "puzzle", "game", "monster", "diorama",
+    "blaster", "launcher", "plush", "stuffed", "statue", "bust", "blind", "box",
+    "mystery", "collectible", "collectibles", "collection", "mecha", "gunpla",
+    # Phiên bản & Thuật ngữ giá trị
+    "edition", "anniversary", "exclusive", "limited", "collector", "chase",
+    "metallic", "vintage", "retro", "special", "premium",
     # Tiếng Việt
-    "xe", "lap", "rap", "mo", "hinh", "dieu", "khien", "bup", "be"
+    "xe", "lap", "rap", "mo", "hinh", "dieu", "khien", "bup", "be", "nguoi",
+    "nhen", "sieu", "nhan", "xe dua", "hop mu", "robot bien hinh"
 }
 
 _LAST_SEARCH_ERROR: Optional[str] = None
@@ -83,7 +93,9 @@ def is_irrelevant_entry(url: str, title: str, body: str = "") -> bool:
     Kiểm tra và LOẠI BỎ TRIỆT ĐỂ các trang thông tin ngoài lề:
     - Bách khoa toàn thư: Wikipedia, Wikimedia, Wiktionary, Wikibooks
     - Wiki cộng đồng không bán hàng: Fandom, Wikia
-    - Từ điển ngữ pháp & giải nghĩa từ: Dictionary, Cambridge, Merriam-Webster
+    - Từ điển ngữ pháp & giải nghĩa từ: Dictionary, Cambridge, Merriam-Webster, Glosbe, Reverso...
+    - Trang tra cứu mã vạch rác: barcodelookup, upcitemdb...
+    - Trang hình ảnh wallpaper thuần túy không có thông tin sản phẩm: pinterest, wallpaperflare...
     - Trang tin tức/bài viết không liên quan đến sản phẩm/đồ chơi
     """
     u = (url or "").lower()
@@ -99,10 +111,22 @@ def is_irrelevant_entry(url: str, title: str, body: str = "") -> bool:
     if any(fan in u for fan in ["fandom.com", "wikia.org", "wikia.com"]):
         return True
 
-    # 3. Từ điển ngữ pháp & giải nghĩa từ
-    if any(dict_site in u for dict_site in ["dictionary.com", "merriam-webster.com", "cambridge.org", "collinsdictionary.com"]):
+    # 3. Từ điển ngữ pháp, tra từ & giải nghĩa từ
+    if any(dict_site in u for dict_site in [
+        "dictionary.com", "merriam-webster.com", "cambridge.org",
+        "collinsdictionary.com", "glosbe.com", "tr-ex.me", "vdict.com",
+        "soha.vn", "linguee.com", "reverso.net", "oxfordlearnersdictionaries.com"
+    ]):
         return True
-    if "nghĩa là gì" in t or "định nghĩa" in t:
+    if any(phrase in t for phrase in ["nghĩa là gì", "định nghĩa", "từ điển", "dictionary", "dịch tiếng"]):
+        return True
+
+    # 4. Trang tra cứu mã vạch tự động không có thông tin chi tiết
+    if any(bc in u for bc in ["barcodelookup.com", "upcitemdb.com", "barcodable.com", "upcindex.com", "buycott.com"]):
+        return True
+
+    # 5. Trang hình ảnh / wallpaper thuần túy không có mô tả sản phẩm
+    if any(img_site in u for img_site in ["pinterest.com", "wallpaperflare.com", "freepik.com", "shutterstock.com"]):
         return True
 
     return False
