@@ -143,6 +143,16 @@ def extract_smart_query(raw_keyword: str, max_words: int = 4, region: str = "vn-
     for t in tokens:
         tl = t.lower()
 
+        # 0. Lọc bỏ các từ rác / từ dừng pháp lý bao bì
+        if tl in {
+            "otte", "lotte", "lottema", "lottem", "mar", "marc", "marque", "marca",
+            "asst", "asstd", "batch", "lote", "pat", "patent", "patente", "deposee",
+            "registrada", "diecast", "die-cast", "metal", "cast", "pcs", "pieces",
+            "ages", "warning", "choking", "parts", "hazard"
+        }:
+            scored_tokens.append((t, 0))
+            continue
+
         # 1. Tên thương hiệu trực tiếp (ưu tiên cao nhất)
         if tl in known_brands_set or tl in {"hotwheels", "hotwheel", "lego", "bandai", "tomica", "mattel"}:
             scored_tokens.append((t, 35))
@@ -155,10 +165,15 @@ def extract_smart_query(raw_keyword: str, max_words: int = 4, region: str = "vn-
             scored_tokens.append((t, 25))
         # 4. Từ khóa nằm trong từ điển đồ chơi
         elif tl in TOY_VOCABULARY:
-            scored_tokens.append((t, 15))
-        # 5. Từ tiếng Anh thông thường có nguyên âm hợp lệ
+            length_bonus = min(len(t), 8)
+            scored_tokens.append((t, 15 + length_bonus))
+        # 5. Mạo từ / Giới từ thông dụng (không cho chiếm chỗ từ khóa chính)
+        elif tl in {"the", "a", "an", "and", "of", "in", "on", "at", "to", "for", "with", "by", "from"}:
+            scored_tokens.append((t, 2))
+        # 6. Từ tiếng Anh thông thường có nguyên âm hợp lệ (từ dài được điểm cao hơn)
         elif len(t) >= 3 and re.search(r"[aeiouyAEIOUY]", t):
-            scored_tokens.append((t, 5))
+            length_bonus = min(len(t), 10)
+            scored_tokens.append((t, 5 + length_bonus))
         else:
             # Từ rác hoặc lỗi chính tả OCR
             scored_tokens.append((t, 1))

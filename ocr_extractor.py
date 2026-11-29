@@ -182,7 +182,9 @@ BRAND_PRODUCT_LINES: Dict[str, List[str]] = {
         "HW Speed Graphics", "HW Screen Time", "HW Exotics", "HW Flames",
         "HW Rescue", "HW Metro", "HW Dream Garage", "Team Transport",
         "Elite 64", "Retro Entertainment", "Pop Culture", "Color Shifters",
-        "Action", "City", "Speed Machines", "Character Cars"
+        "Action", "City", "Speed Machines", "Character Cars",
+        "The Haulinator", "Haulinator", "Bone Shaker", "Twin Mill", "Deora",
+        "Rodger Dodger", "Sharkruiser", "Fast-Bed Hauler", "Baja Truck"
     ],
     "Bandai": [
         "Gundam", "Gunpla", "High Grade", "HG", "Master Grade", "MG", "Real Grade", "RG",
@@ -292,6 +294,63 @@ STOPWORDS: Set[str] = {
     "com",
     "http",
     "https",
+    # Mẫu nhãn mác, quy chuẩn pháp lý & mảnh vụn chữ bao bì (Mattel, Hasbro, v.v.)
+    "lote",
+    "lot",
+    "lotte",
+    "lottema",
+    "lottem",
+    "batch",
+    "batch no",
+    "asst",
+    "asstd",
+    "assortment",
+    "assorti",
+    "marca",
+    "marque",
+    "deposee",
+    "déposée",
+    "registrada",
+    "trademark",
+    "trade mark",
+    "pat",
+    "patent",
+    "patente",
+    "patented",
+    "reg u.s. pat",
+    "distr",
+    "distributed",
+    "distribué",
+    "distribuido",
+    "importado",
+    "importé",
+    "imported",
+    "importer",
+    "importeur",
+    "fabricado",
+    "fabriqué",
+    "hergestellt",
+    "prodotto",
+    "hecho en",
+    "die-cast",
+    "diecast",
+    "cast",
+    "service",
+    "consumidor",
+    "consumer",
+    "consommateur",
+    "service.mattel.com",
+    "service.mattel",
+    "mattel europa",
+    "mattel uk",
+    "mattel canada",
+    "mattel australia",
+    "mattel inc",
+    "mar",
+    "marc",
+    "marq",
+    "otte",
+    "dr",
     # Tiếng Việt - Cảnh báo an toàn
     "cảnh báo",
     "nguy cơ nghẹt thở",
@@ -535,6 +594,21 @@ def normalize_text(text: str) -> str:
     return cleaned
 
 
+def split_glued_words(text: str) -> str:
+    """
+    Tách các từ dính liền do font chữ trên vỏ hộp không có khoảng cách:
+    - Tách tiền tố 'THE' đứng đầu danh từ: THEHAULINATOR -> THE HAULINATOR, THEBAT -> THE BAT
+    - Tách CamelCase: HotWheels -> Hot Wheels, TheHaulinator -> The Haulinator
+    """
+    if not text:
+        return ""
+    # Tách tiền tố THE đứng trước từ in hoa >= 3 ký tự
+    text = re.sub(r"\bTHE([A-Z]{3,})\b", r"THE \1", text)
+    # Tách CamelCase
+    text = re.sub(r"([a-z])([A-Z])", r"\1 \2", text)
+    return text
+
+
 def is_noise_text(text: str) -> bool:
     """
     Kiểm tra xem chuỗi có phải là nhiễu, cảnh báo an toàn hoặc từ rác không liên quan:
@@ -568,15 +642,25 @@ def is_noise_text(text: str) -> bool:
     if extract_sku_or_model(text) or match_brand(text):
         return False
 
+    # Lọc mảnh vụn nhãn in hoa có chữ thường bất thường do lỗi OCR (ví dụ: 'LOTTEMa', 'ABCDx')
+    clean_strip = text.strip()
+    if re.search(r"^[A-Z]{3,}[a-z]{1,2}$", clean_strip):
+        return True
+
     # Kiểm tra các cụm cảnh báo an toàn / quy chuẩn sản xuất trên vỏ hộp
     for stop in STOPWORDS:
         stop_ascii = strip_vietnamese_accents(stop)
         # Nếu dòng khớp trọn vẹn từ dừng
         if lower == stop or lower_ascii == stop_ascii:
             return True
-        # Nếu dòng chứa các cụm cảnh báo an toàn dài đặc trưng
-        if len(stop) >= 8 and (stop in lower or stop_ascii in lower_ascii):
+        # Nếu dòng chứa các cụm cảnh báo an toàn / pháp lý đặc trưng
+        if len(stop) >= 5 and (stop in lower or stop_ascii in lower_ascii):
             return True
+
+    # Từ ngắn (len <= 4) không chứa nguyên âm (nhiễu ký tự OCR vô nghĩa)
+    compact_letters = re.sub(r"[^a-zA-Z]", "", lower)
+    if 2 <= len(compact_letters) <= 4 and not re.search(r"[aeiouy]", compact_letters):
+        return True
 
     # Các mẫu cảnh báo độ tuổi đứng riêng: "3+", "4-99", "ages 6+", "age 8 and up"
     if re.search(r"^(?:ages?|for\s+ages|tuoi|age)?\s*\d{1,2}(?:\+|[-–]\s*\d{1,2})?\s*(?:ages?|ans|tuoi)?$", lower_ascii):
@@ -615,13 +699,20 @@ def match_brand(text: str, threshold: float = 85.0) -> Optional[str]:
     text_conf_norm = normalize_ocr_confusions_for_brand(text_clean).lower()
     text_conf_compact = re.sub(r"[\s\-_.:/]", "", text_conf_norm)
 
-    # 2. Nhận diện chuyên sâu cho Hot Wheels (font chữ ngọn lửa uốn lượn)
+    # 2. Nhận diện chuyên sâu cho Hot Wheels (font chữ ngọn lửa uốn lượn, HW series, casting huyền thoại)
     for variant in [text_compact, text_conf_compact]:
         if (
             "hotwheel" in variant
             or "hotweel" in variant
             or "hotwhel" in variant
+            or "otwheel" in variant
+            or "otwheels" in variant
             or re.search(r"\bhot\s*wheels?\b", text_lower)
+            or re.search(r"\bhw\s+[a-z]{3,}\b", text_lower)
+            or any(cast in variant for cast in [
+                "haulinator", "boneshaker", "twinmill", "rodgerdodger",
+                "sharkruiser", "deora", "riprod", "fastbedhauler", "bajatruck"
+            ])
             or fuzz.ratio(variant, "hotwheels") >= 80.0
         ):
             return "Hot Wheels"
@@ -992,10 +1083,19 @@ def extract_text_and_keywords(
     seen_tokens_lower: Set[str] = set()
 
     def add_token(word: str) -> None:
-        """Thêm từ khóa nếu chưa xuất hiện (không phân biệt hoa thường và loại trùng lặp con)."""
+        """Thêm từ khóa nếu chưa xuất hiện (không phân biệt hoa thường, loại trùng lặp con & mờ)."""
         w = word.strip(" ,.-_")
         if not w or is_noise_text(w):
             return
+
+        # Tách từ dính liền nếu có (ví dụ: THEHAULINATOR -> THE HAULINATOR)
+        w_split = split_glued_words(w)
+        sub_words = w_split.split()
+        if len(sub_words) > 1:
+            for sw in sub_words:
+                add_token(sw)
+            return
+
         w_lower = w.lower()
         w_compact = re.sub(r"[\s/:-]", "", w_lower)
 
@@ -1003,11 +1103,20 @@ def extract_text_and_keywords(
         if w_lower in seen_tokens_lower:
             return
 
-        # Tránh thêm các mảnh nhỏ đã nằm trong một SKU/từ khóa trước đó (ví dụ: '1/144' khi đã có 'HG1/144')
+        # Tránh thêm các mảnh nhỏ đã nằm trong một SKU/từ khóa trước đó hoặc lỗi chính tả xấp xỉ
         for seen in seen_tokens_lower:
             seen_compact = re.sub(r"[\s/:-]", "", seen)
-            if w_compact == seen_compact or (len(w_compact) >= 2 and w_compact in seen_compact):
+            # 1. Trùng khớp sau khi loại bỏ ký tự phân cách
+            if w_compact == seen_compact:
                 return
+            # 2. Token là chuỗi con của token đã có (hoặc ngược lại)
+            if len(w_compact) >= 3 and (w_compact in seen_compact or seen_compact in w_compact):
+                return
+            # 3. Khử trùng lặp lỗi chính tả OCR (Fuzzy Deduplication):
+            # Ví dụ: 'thehaulinator' vs 'tehaulinatoa' (fuzz.ratio >= 75 hoặc Levenshtein dist <= 2)
+            if len(w_compact) >= 5 and len(seen_compact) >= 5:
+                if fuzz.ratio(w_compact, seen_compact) >= 75.0 or Levenshtein.distance(w_compact, seen_compact) <= 2:
+                    return
 
         seen_tokens_lower.add(w_lower)
         keyword_tokens.append(w)
@@ -1207,11 +1316,15 @@ def extract_text_and_keywords(
                 words = text_clean.split()
                 if 1 <= len(words) <= 4 and text_clean.isupper() and len(text_clean) >= 3:
                     if text_clean.upper() not in seen_skus and text_clean.title() not in seen_lines and text_clean.title() not in seen_brands:
-                        cap_score = 65.0 + (conf * 10.0) + geo_boost
+                        # Thưởng điểm cho từ có độ dài hợp lý (tên sản phẩm thật thường dài >= 5 ký tự)
+                        # Từ quá ngắn (3-4 ký tự) không rõ nguồn gốc sẽ bị giảm điểm để tránh đè tên sản phẩm
+                        length_factor = min(len(text_clean), 15) * 1.5 if len(text_clean) >= 5 else -10.0
+                        cap_score = 65.0 + length_factor + (conf * 10.0) + geo_boost
                         detected_caps.append((text_clean, cap_score))
                 else:
-                    other_score = 40.0 * conf + geo_boost
-                    detected_others.append((text_clean, other_score))
+                    if len(text_clean) >= 3 and not is_noise_text(text_clean):
+                        other_score = 40.0 * conf + geo_boost
+                        detected_others.append((text_clean, other_score))
 
     # Sắp xếp các danh mục theo điểm số giảm dần (đã tích hợp Geometry Boost)
     detected_skus.sort(key=lambda x: x[1], reverse=True)
@@ -1232,11 +1345,13 @@ def extract_text_and_keywords(
             add_token(w)
 
     for c_text, _ in detected_caps:
-        for w in c_text.split():
+        c_split = split_glued_words(c_text)
+        for w in c_split.split():
             add_token(w)
 
     for o_text, _ in detected_others:
-        for w in o_text.split():
+        o_split = split_glued_words(o_text)
+        for w in o_split.split():
             add_token(w)
 
     final_keyword = assemble_final_keyword()
@@ -1312,15 +1427,18 @@ def extract_text_and_keywords(
                         add_token(w)
 
                 for c_text, _ in detected_caps:
-                    for w in c_text.split():
+                    c_split = split_glued_words(c_text)
+                    for w in c_split.split():
                         add_token(w)
 
                 for o_text, _ in detected_others:
-                    for w in o_text.split():
+                    o_split = split_glued_words(o_text)
+                    for w in o_split.split():
                         add_token(w)
 
                 for g_kw in gemini_keywords:
-                    for w in g_kw.split():
+                    g_split = split_glued_words(g_kw)
+                    for w in g_split.split():
                         add_token(w)
 
                 final_keyword = assemble_final_keyword()

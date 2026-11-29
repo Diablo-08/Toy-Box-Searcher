@@ -567,6 +567,7 @@ if st.session_state.image_original_bgr is not None:
                 """
                 st.markdown(card_html, unsafe_allow_html=True)
         else:
+            current_active_kw = st.session_state.get("keyword_box", "").strip()
             if current_active_kw:
                 st.info(
                     "💡 Chưa tìm thấy bài viết cụ thể qua bộ quét tự động. "
