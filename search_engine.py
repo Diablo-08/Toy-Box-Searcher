@@ -79,15 +79,39 @@ TOY_VOCABULARY = {
     "nhen", "sieu", "nhan", "xe dua", "hop mu", "robot bien hinh"
 }
 
-# Bộ từ điển thương hiệu xe / giấy phép nhượng quyền nổi tiếng trong đồ chơi
+# Bộ từ điển thương hiệu xe, siêu anh hùng, anime & giấy phép nhượng quyền nổi tiếng
 AUTOMOTIVE_LICENSES = {
     "porsche", "ferrari", "lamborghini", "mclaren", "bugatti", "bmw", "mercedes",
     "audi", "volkswagen", "vw", "nissan", "toyota", "honda", "mazda", "subaru",
-    "mitsubishi", "ford", "chevrolet", "chevy", "dodge", "jeep", "chrysler",
-    "corvette", "mustang", "camaro", "skyline", "supra", "gtr", "aston", "martin",
-    "pagani", "koenigsegg", "alfa", "romeo", "maserati", "bentley", "rolls", "royce",
-    "lotus", "jaguar", "land", "rover", "tesla", "pontiac", "shelby", "viper"
+    "mitsubishi", "suzuki", "lexus", "ford", "chevrolet", "chevy", "dodge", "jeep",
+    "chrysler", "plymouth", "pontiac", "cadillac", "shelby", "viper", "corvette",
+    "mustang", "camaro", "challenger", "charger", "skyline", "supra", "gtr",
+    "impreza", "lancer", "silvia", "miata", "countach", "aventador", "huracan",
+    "laferrari", "chiron", "veyron", "senna", "defender", "wrangler", "bronco",
+    "aston", "martin", "pagani", "koenigsegg", "alfa", "romeo", "maserati",
+    "bentley", "rolls", "royce", "lotus", "jaguar", "land", "rover", "tesla",
+    "ducati", "kawasaki", "yamaha",
 }
+
+POP_CULTURE_LICENSES = {
+    # Siêu anh hùng & Điện ảnh
+    "batman", "superman", "spiderman", "spider", "ironman", "avengers", "thor",
+    "hulk", "deadpool", "wolverine", "venom", "thanos", "joker", "harley",
+    "quinn", "batmobile", "mandalorian", "grogu", "vader", "stormtrooper",
+    "optimus", "prime", "bumblebee", "megatron", "starscream", "grimlock",
+    "frozen", "elsa", "mickey", "stitch", "mcqueen", "buzz", "lightyear",
+    "hogwarts", "minions", "peppa", "bluey", "cocomelon", "ultraman", "godzilla",
+    # Game & Anime / Manga
+    "mario", "luigi", "sonic", "minecraft", "roblox", "fortnite",
+    "pikachu", "charizard", "mewtwo", "eevee", "gengar", "lucario", "rayquaza",
+    "goku", "vegeta", "gohan", "broly", "frieza", "piccolo", "trunks",
+    "luffy", "zoro", "sanji", "nami", "chopper", "shanks",
+    "naruto", "sasuke", "kakashi", "itachi", "tanjiro", "nezuko", "gojo",
+    "evangelion", "miku", "cinnamoroll", "kuromi", "melody", "pompompurin",
+    "pochacco", "zaku", "barbatos", "exia", "sazabi", "unicorn", "aerial",
+}
+
+HIGH_VALUE_LICENSES = AUTOMOTIVE_LICENSES | POP_CULTURE_LICENSES
 
 def _norm_ocr_brand(t: str) -> str:
     """Chuẩn hóa ký tự số bị nhầm thành chữ trong thương hiệu: 0->O, 1->I, 5->S, 8->B."""
@@ -181,7 +205,8 @@ def extract_smart_query(raw_keyword: str, max_words: int = 4, region: str = "vn-
 
     for t in tokens:
         tl = t.lower()
-        t_norm = _norm_ocr_brand(t)
+        has_alpha = bool(re.search(r"[a-zA-Z]", t))
+        t_norm = _norm_ocr_brand(t) if has_alpha else t
         tl_norm = t_norm.lower()
 
         # 0. Lọc bỏ các từ rác / từ dừng pháp lý bao bì
@@ -194,16 +219,16 @@ def extract_smart_query(raw_keyword: str, max_words: int = 4, region: str = "vn-
             scored_tokens.append((t, 0))
             continue
 
-        # 1. Tên thương hiệu đồ chơi hoặc hãng xe bản quyền nổi tiếng (ưu tiên cao nhất - 35đ)
+        # 1. Tên thương hiệu đồ chơi hoặc hãng xe / IP bản quyền nổi tiếng (ưu tiên cao nhất - 35đ)
         if (
             tl in known_brands_set
-            or tl in AUTOMOTIVE_LICENSES
-            or tl_norm in AUTOMOTIVE_LICENSES
+            or tl in HIGH_VALUE_LICENSES
+            or tl_norm in HIGH_VALUE_LICENSES
             or tl_norm in known_brands_set
             or tl in {"hotwheels", "hotwheel", "lego", "bandai", "tomica", "mattel"}
         ):
-            # Nếu từ bị nhầm ký tự số (như P0RSCHE -> PORSCHE), tự động lấy từ chuẩn hóa
-            actual_word = t_norm if (tl_norm in AUTOMOTIVE_LICENSES or tl_norm in known_brands_set) else t
+            # Nếu từ bị nhầm ký tự số (như P0RSCHE -> PORSCHE, N1SSAN -> NISSAN, 8ATMAN -> BATMAN)
+            actual_word = t_norm if (tl_norm in HIGH_VALUE_LICENSES or tl_norm in known_brands_set) else t
             scored_tokens.append((actual_word, 35))
             has_brand = True
         # 2. Mã sản phẩm / Số hiệu hộp đồ chơi (ví dụ: 60337, 42151, HW123, RX-78)

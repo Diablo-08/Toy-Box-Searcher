@@ -104,6 +104,20 @@ KNOWN_BRANDS: List[str] = [
     "Porsche",
     "Ferrari",
     "Lamborghini",
+    "McLaren",
+    "Bugatti",
+    "Nissan",
+    "Toyota",
+    "Honda",
+    "Mazda",
+    "Subaru",
+    "Ford",
+    "Chevrolet",
+    "Dodge",
+    "BMW",
+    "Mercedes-Benz",
+    "Audi",
+    "Aston Martin",
     "Carrera",
     # Mô hình Anime, Manga & Game (Anime, Mecha & Collectibles)
     "Bandai",
@@ -122,6 +136,16 @@ KNOWN_BRANDS: List[str] = [
     "One Piece",
     "Naruto",
     "Demon Slayer",
+    "Jujutsu Kaisen",
+    "Spy x Family",
+    "Chainsaw Man",
+    "Ultraman",
+    "Kamen Rider",
+    "Godzilla",
+    "Evangelion",
+    "Super Mario",
+    "Minecraft",
+    "Roblox",
     "Sanrio",
     "Hello Kitty",
     "Doraemon",
@@ -302,6 +326,38 @@ BRAND_PRODUCT_LINES: Dict[str, List[str]] = {
     ],
     "Ferrari": [
         "F40", "F50", "Enzo", "LaFerrari", "Testarossa", "250 GTO", "488 GTB", "SF90"
+    ],
+    "Lamborghini": [
+        "Countach", "Aventador", "Huracan", "Murcielago", "Diablo", "Gallardo", "Revuelto", "Urus"
+    ],
+    "Nissan": [
+        "Skyline", "GT-R", "GTR", "Silvia", "Fairlady Z", "350Z", "370Z", "R32", "R34", "R35"
+    ],
+    "Ford": [
+        "Mustang", "GT", "Bronco", "F-150", "Raptor", "Focus", "Shelby"
+    ],
+    "Chevrolet": [
+        "Camaro", "Corvette", "Chevelle", "Impala", "Silverado", "Bel Air"
+    ],
+    "Marvel": [
+        "Spider-Man", "Iron Man", "Captain America", "Avengers", "Thor", "Hulk",
+        "Black Panther", "Deadpool", "Wolverine", "Venom", "Thanos"
+    ],
+    "DC Comics": [
+        "Batman", "Superman", "Wonder Woman", "Flash", "Aquaman", "Joker",
+        "Harley Quinn", "Batmobile", "Justice League"
+    ],
+    "Pokemon": [
+        "Pikachu", "Charizard", "Mewtwo", "Eevee", "Gengar", "Lucario", "Rayquaza", "Pokeball"
+    ],
+    "Dragon Ball": [
+        "Goku", "Vegeta", "Gohan", "Broly", "Frieza", "Trunks", "Piccolo", "Super Saiyan"
+    ],
+    "One Piece": [
+        "Luffy", "Zoro", "Sanji", "Nami", "Chopper", "Shanks", "Ace", "Thousand Sunny"
+    ],
+    "Sanrio": [
+        "Hello Kitty", "Cinnamoroll", "Kuromi", "My Melody", "Pompompurin", "Pochacco"
     ],
 }
 
