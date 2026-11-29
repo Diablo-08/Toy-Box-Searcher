@@ -79,6 +79,21 @@ TOY_VOCABULARY = {
     "nhen", "sieu", "nhan", "xe dua", "hop mu", "robot bien hinh"
 }
 
+# Bộ từ điển thương hiệu xe / giấy phép nhượng quyền nổi tiếng trong đồ chơi
+AUTOMOTIVE_LICENSES = {
+    "porsche", "ferrari", "lamborghini", "mclaren", "bugatti", "bmw", "mercedes",
+    "audi", "volkswagen", "vw", "nissan", "toyota", "honda", "mazda", "subaru",
+    "mitsubishi", "ford", "chevrolet", "chevy", "dodge", "jeep", "chrysler",
+    "corvette", "mustang", "camaro", "skyline", "supra", "gtr", "aston", "martin",
+    "pagani", "koenigsegg", "alfa", "romeo", "maserati", "bentley", "rolls", "royce",
+    "lotus", "jaguar", "land", "rover", "tesla", "pontiac", "shelby", "viper"
+}
+
+def _norm_ocr_brand(t: str) -> str:
+    """Chuẩn hóa ký tự số bị nhầm thành chữ trong thương hiệu: 0->O, 1->I, 5->S, 8->B."""
+    return t.translate(str.maketrans({"0": "O", "1": "I", "5": "S", "8": "B"}))
+
+
 _LAST_SEARCH_ERROR: Optional[str] = None
 
 
@@ -166,6 +181,8 @@ def extract_smart_query(raw_keyword: str, max_words: int = 4, region: str = "vn-
 
     for t in tokens:
         tl = t.lower()
+        t_norm = _norm_ocr_brand(t)
+        tl_norm = t_norm.lower()
 
         # 0. Lọc bỏ các từ rác / từ dừng pháp lý bao bì
         if tl in {
@@ -177,9 +194,17 @@ def extract_smart_query(raw_keyword: str, max_words: int = 4, region: str = "vn-
             scored_tokens.append((t, 0))
             continue
 
-        # 1. Tên thương hiệu trực tiếp (ưu tiên cao nhất)
-        if tl in known_brands_set or tl in {"hotwheels", "hotwheel", "lego", "bandai", "tomica", "mattel"}:
-            scored_tokens.append((t, 35))
+        # 1. Tên thương hiệu đồ chơi hoặc hãng xe bản quyền nổi tiếng (ưu tiên cao nhất - 35đ)
+        if (
+            tl in known_brands_set
+            or tl in AUTOMOTIVE_LICENSES
+            or tl_norm in AUTOMOTIVE_LICENSES
+            or tl_norm in known_brands_set
+            or tl in {"hotwheels", "hotwheel", "lego", "bandai", "tomica", "mattel"}
+        ):
+            # Nếu từ bị nhầm ký tự số (như P0RSCHE -> PORSCHE), tự động lấy từ chuẩn hóa
+            actual_word = t_norm if (tl_norm in AUTOMOTIVE_LICENSES or tl_norm in known_brands_set) else t
+            scored_tokens.append((actual_word, 35))
             has_brand = True
         # 2. Mã sản phẩm / Số hiệu hộp đồ chơi (ví dụ: 60337, 42151, HW123, RX-78)
         elif re.match(r"^\d{3,6}$", t) or re.match(r"^[A-Za-z]{1,4}\d{2,6}$", t):

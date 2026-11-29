@@ -101,6 +101,9 @@ KNOWN_BRANDS: List[str] = [
     "Aoshima",
     "Fujimi",
     "Revell",
+    "Porsche",
+    "Ferrari",
+    "Lamborghini",
     "Carrera",
     # Mô hình Anime, Manga & Game (Anime, Mecha & Collectibles)
     "Bandai",
@@ -293,6 +296,12 @@ BRAND_PRODUCT_LINES: Dict[str, List[str]] = {
     "Tamiya": [
         "Mini 4WD", "Masterwork Collection", "Military Miniature", "RC Car",
         "Motorcycle Series", "Sports Car Series"
+    ],
+    "Porsche": [
+        "Carrera", "911", "906", "GT3", "GT3 RS", "Cayman", "Boxster", "Panamera", "Taycan", "Spyder"
+    ],
+    "Ferrari": [
+        "F40", "F50", "Enzo", "LaFerrari", "Testarossa", "250 GTO", "488 GTB", "SF90"
     ],
 }
 
@@ -513,6 +522,7 @@ STOPWORDS: Set[str] = {
     "mattel canada",
     "mattel australia",
     "mattel inc",
+    "mattel",
     "hasbro consumer care",
     # =========================================================================
     # 7. TIẾNG VIỆT - CẢNH BÁO AN TOÀN & THÔNG TIN SẢN PHẨM CHÍNH HÃNG
