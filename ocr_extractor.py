@@ -9,6 +9,7 @@ Môi trường: Python 3.11.9, PaddleOCR 3.x, RapidFuzz 3.x
 
 import os
 import re
+import unicodedata
 from typing import List, Tuple, Dict, Set, Optional, Callable, Any
 
 # Tắt kiểm tra kết nối máy chủ mô hình từ xa của PaddleX để tăng tốc độ khởi động tức thì
@@ -163,74 +164,76 @@ KNOWN_BRANDS: List[str] = [
 ]
 
 # ==============================================================================
-# TỪ ĐIỂN DÒNG SẢN PHẨM / SERIES NỔI TIẾNG (PRODUCT LINES / SUBLINES)
+# TỪ ĐIỂN DÒNG SẢN PHẨM PHÂN CẤP THEO THƯƠNG HIỆU (BRAND-SCOPED PRODUCT LINES)
 # ==============================================================================
-KNOWN_PRODUCT_LINES: List[str] = [
-    # LEGO Lines
-    "Technic",
-    "City",
-    "Ninjago",
-    "Speed Champions",
-    "Creator",
-    "Creator Expert",
-    "Icons",
-    "Star Wars",
-    "Duplo",
-    "Friends",
-    "Architecture",
-    "Harry Potter",
-    "Marvel Super Heroes",
-    "Batman",
-    "Classic",
-    "Botanical Collection",
-    "Ideas",
-    "Mindstorms",
-    "Bionicle",
-    "Monkie Kid",
-    "Dreamzzz",
-    # Hot Wheels & Diecast Lines
-    "Monster Trucks",
-    "Track Stars",
-    "Premium",
-    "Car Culture",
-    "Boulevard",
-    "Fast & Furious",
-    "Red Line Club",
-    "Mainline",
-    "Treasure Hunt",
-    "Team Transport",
-    "Pop Culture",
-    # Gundam & Mecha Lines
-    "High Grade",
-    "Master Grade",
-    "Real Grade",
-    "Perfect Grade",
-    "Entry Grade",
-    "Super Deformed",
-    "Gundam Universe",
-    "Robot Spirits",
-    "Metal Build",
-    "Witch from Mercury",
-    "Iron-Blooded Orphans",
-    # Transformers Lines
-    "Studio Series",
-    "Generations",
-    "Legacy",
-    "War for Cybertron",
-    "Masterpiece",
-    "Kingdom",
-    "Earthrise",
-    "Siege",
-    "Rise of the Beasts",
-    # Action Figures & Collectibles Lines
-    "Marvel Legends",
-    "Black Series",
-    "Vintage Collection",
-    "Pop! Vinyl",
-    "S.H.Figuarts",
-    "Mythic Legions",
-    "GI Joe Classified",
-]
+BRAND_PRODUCT_LINES: Dict[str, List[str]] = {
+    "LEGO": [
+        "Technic", "City", "Ninjago", "Speed Champions", "Creator", "Creator Expert",
+        "Icons", "Star Wars", "Duplo", "Friends", "Architecture", "Harry Potter",
+        "Marvel Super Heroes", "Batman", "Classic", "Botanical Collection", "Ideas",
+        "Mindstorms", "Bionicle", "Monkie Kid", "Dreamzzz", "DC", "Minecraft",
+        "Jurassic World", "Super Mario", "Sonic the Hedgehog", "Avatar", "Disney Princess",
+        "Minifigures", "Speed", "Space", "Castle", "Pirates"
+    ],
+    "Hot Wheels": [
+        "Monster Trucks", "Track Stars", "Premium", "Car Culture", "Boulevard",
+        "Fast & Furious", "Red Line Club", "Mainline", "Treasure Hunt",
+        "Super Treasure Hunt", "HW City", "HW Race", "HW Workshop", "HW Turbo",
+        "HW Speed Graphics", "HW Screen Time", "HW Exotics", "HW Flames",
+        "HW Rescue", "HW Metro", "HW Dream Garage", "Team Transport",
+        "Elite 64", "Retro Entertainment", "Pop Culture", "Color Shifters",
+        "Action", "City", "Speed Machines", "Character Cars"
+    ],
+    "Bandai": [
+        "Gundam", "Gunpla", "High Grade", "HG", "Master Grade", "MG", "Real Grade", "RG",
+        "Perfect Grade", "PG", "Entry Grade", "EG", "Super Deformed", "SD",
+        "Tamashii Nations", "S.H.Figuarts", "Chogokin", "Robot Spirits",
+        "Figure-rise Standard", "Pokemon Plamo", "30 Minutes Missions", "30MM",
+        "30 Minutes Sisters", "30MS", "SMP", "Digimon", "Dragon Ball Super",
+        "Gundam Universe", "Metal Build", "Witch from Mercury", "Iron-Blooded Orphans"
+    ],
+    "Transformers": [
+        "Studio Series", "Generations", "Legacy", "Legacy United", "Legacy Evolution",
+        "Masterpiece", "War for Cybertron", "Earthrise", "Kingdom", "Siege",
+        "Rise of the Beasts", "Authentics", "Cyberverse", "EarthSpark", "Vintage G1"
+    ],
+    "Nerf": [
+        "Elite", "Elite 2.0", "Ultra", "Mega", "Mega XL", "Rival", "Hyper",
+        "Super Soaker", "Modulus", "Darts", "Gelfire", "Pro Gelfire", "Zombie Strike"
+    ],
+    "Matchbox": [
+        "Moving Parts", "Collector", "Convoys", "Working Rigs", "Power Grabs",
+        "Real Working Rigs", "Super Convoy", "Action Drivers", "MBX City"
+    ],
+    "Takara Tomy": [
+        "Tomica", "Tomica Premium", "Limited Vintage", "Limited Vintage Neo",
+        "Beyblade", "Beyblade X", "Beyblade Burst", "Plarail", "Diaclone", "Licca"
+    ],
+    "Pop Mart": [
+        "Skullpanda", "Dimoo", "Molly", "The Monsters", "Labubu", "Hirono",
+        "Sweet Bean", "Crybaby", "Pucky", "Nyota", "Zsiga"
+    ],
+    "Mattel": [
+        "Hot Wheels", "Matchbox", "Barbie", "Monster High", "Polly Pocket",
+        "Uno", "Masters of the Universe", "Jurassic World", "WWE", "Disney Princess"
+    ],
+    "Hasbro": [
+        "Transformers", "Nerf", "Marvel Legends", "Star Wars The Black Series",
+        "Power Rangers", "Play-Doh", "Monopoly", "G.I. Joe", "Dungeons & Dragons",
+        "Black Series", "Vintage Collection", "GI Joe Classified"
+    ],
+    "Tamiya": [
+        "Mini 4WD", "Masterwork Collection", "Military Miniature", "RC Car",
+        "Motorcycle Series", "Sports Car Series"
+    ],
+}
+
+# Danh sách phẳng toàn bộ dòng sản phẩm (dùng khi chưa xác định được thương hiệu)
+KNOWN_PRODUCT_LINES: List[str] = sorted(
+    list(set(line for lines in BRAND_PRODUCT_LINES.values() for line in lines)),
+    key=lambda x: len(x),
+    reverse=True
+)
 
 # ==============================================================================
 # DANH SÁCH TỪ DỪNG / CẢNH BÁO BẢO HỘ TRÊN VỎ HỘP ĐỒ CHƠI (STOPWORDS)
@@ -368,11 +371,17 @@ def get_ocr(model_type: str = "mobile") -> PaddleOCR:
 
 def run_ocr(
     image_bgr: np.ndarray, min_conf: float = 0.6, model_type: str = "mobile"
-) -> List[Tuple[str, float]]:
+) -> List[Dict[str, Any]]:
     """
     Chạy nhận diện chữ trên mảng ảnh BGR bằng PaddleOCR 3.x API.
     BẮT BUỘC gọi ocr.predict(image_bgr), trích xuất từ dict kết quả:
-    res["rec_texts"] và res["rec_scores"].
+    - res["rec_texts"]: Danh sách văn bản nhận diện.
+    - res["rec_scores"]: Danh sách độ tin cậy tương ứng.
+    - res["rec_boxes"]: Tọa độ bounding box [x1, y1, x2, y2] của từng khối chữ.
+
+    Khai thác trực tiếp tọa độ hình học (rec_boxes) giúp xác định:
+    - Chiều cao chữ (box_height): Chữ to nhất trên hộp thường là thương hiệu & tên sản phẩm.
+    - Vị trí tương đối (rel_y): Nửa trên là thương hiệu/dòng xe, nửa dưới/sát đáy là cảnh báo an toàn.
 
     Args:
         image_bgr (np.ndarray): Mảng ảnh 3 kênh BGR (uint8).
@@ -380,13 +389,14 @@ def run_ocr(
         model_type (str): Loại mô hình OCR ("mobile" hoặc "medium").
 
     Returns:
-        List[Tuple[str, float]]: Danh sách các cặp (chuỗi văn bản, độ tin cậy).
+        List[Dict[str, Any]]: Danh sách các dict chứa text, score, box, box_h, rel_y.
     """
     if image_bgr is None or image_bgr.size == 0:
         return []
 
     ocr = get_ocr(model_type=model_type)
-    results: List[Tuple[str, float]] = []
+    results: List[Dict[str, Any]] = []
+    img_h, img_w = image_bgr.shape[:2]
 
     try:
         # Gọi API 3.x ocr.predict (truyền trực tiếp ndarray ảnh)
@@ -398,33 +408,112 @@ def run_ocr(
             if not isinstance(item, dict):
                 continue
 
-            # Đọc rec_texts và rec_scores (có thể là list hoặc np.ndarray trong PaddleX 3.x)
             rec_texts = item.get("rec_texts", [])
             rec_scores = item.get("rec_scores", [])
+            rec_boxes = item.get("rec_boxes", [])
 
             # Ép kiểu an toàn về danh sách Python
             if isinstance(rec_texts, np.ndarray):
                 rec_texts = rec_texts.tolist()
             if isinstance(rec_scores, np.ndarray):
                 rec_scores = rec_scores.tolist()
+            if isinstance(rec_boxes, np.ndarray):
+                rec_boxes = rec_boxes.tolist()
 
-            for text_raw, score_raw in zip(rec_texts, rec_scores):
+            num_items = len(rec_texts)
+            for idx in range(num_items):
+                text_raw = rec_texts[idx]
                 if text_raw is None:
                     continue
 
                 text_str = str(text_raw).strip()
-                score_val = float(score_raw) if score_raw is not None else 0.0
+                score_val = float(rec_scores[idx]) if idx < len(rec_scores) and rec_scores[idx] is not None else 0.0
 
                 # Lọc bỏ chuỗi rỗng và văn bản có độ tin cậy dưới ngưỡng quy định
-                if text_str and score_val >= min_conf:
-                    results.append((text_str, score_val))
+                if not text_str or score_val < min_conf:
+                    continue
+
+                # Lấy tọa độ bounding box [x1, y1, x2, y2]
+                box = [0, 0, 0, 0]
+                if idx < len(rec_boxes) and rec_boxes[idx]:
+                    b = rec_boxes[idx]
+                    if len(b) == 4:
+                        box = [int(b[0]), int(b[1]), int(b[2]), int(b[3])]
+
+                box_h = max(box[3] - box[1], 1)
+                box_w = max(box[2] - box[0], 1)
+                y_center = (box[1] + box[3]) / 2.0
+                rel_y = y_center / max(img_h, 1)
+
+                results.append({
+                    "text": text_str,
+                    "score": score_val,
+                    "box": box,
+                    "box_h": box_h,
+                    "box_w": box_w,
+                    "rel_y": rel_y,
+                })
 
     except Exception as exc:
-        # Ghi nhận log nhưng không làm crash chương trình
         print(f"[Warning] OCR execution error: {exc}")
         return []
 
     return results
+
+
+def strip_vietnamese_accents(text: str) -> str:
+    """
+    Chuyển đổi chuỗi tiếng Việt có dấu về ký tự ASCII không dấu (tương đương unidecode):
+    Ví dụ: 'đồ chơi trẻ em' -> 'do choi tre em', 'cảnh báo' -> 'canh bao'.
+    Sử dụng thư viện chuẩn unicodedata, bảo đảm hoạt động 100% không phát sinh lỗi dependency.
+    """
+    if not text:
+        return ""
+    text_mod = text.replace("đ", "d").replace("Đ", "D")
+    nfkd = unicodedata.normalize("NFKD", text_mod)
+    return "".join([c for c in nfkd if not unicodedata.combining(c)])
+
+
+def normalize_ocr_confusions_for_brand(text: str) -> str:
+    """
+    Chuẩn hóa các nhầm lẫn ký tự số thành chữ phổ biến của OCR khi đọc tên thương hiệu / chữ cái:
+    0 <-> O
+    1, | <-> I
+    5 <-> S
+    8 <-> B
+    Ví dụ: 'LEG0' -> 'LEGO', 'HOT WHEEL5' -> 'HOT WHEELS', '8ANDAI' -> 'BANDAI', 'HA5BR0' -> 'HASBRO'
+    Cách tiếp cận chuẩn hóa này rẻ hơn và chính xác hơn nhiều so với việc hạ ngưỡng fuzzy matching.
+    """
+    if not text:
+        return ""
+    trans = str.maketrans({
+        "0": "O",
+        "1": "I",
+        "|": "I",
+        "5": "S",
+        "8": "B",
+    })
+    return text.translate(trans)
+
+
+def normalize_ocr_confusions_for_digits(text: str) -> str:
+    """
+    Chuẩn hóa các nhầm lẫn ký tự chữ thành số phổ biến của OCR khi đọc dãy số / SKU:
+    O, o <-> 0
+    I, l, |, i <-> 1
+    S, s <-> 5
+    B, b <-> 8
+    Ví dụ: '4215l' -> '42151', '6O337' -> '60337'
+    """
+    if not text:
+        return ""
+    trans = str.maketrans({
+        "O": "0", "o": "0",
+        "I": "1", "l": "1", "|": "1", "i": "1",
+        "S": "5", "s": "5",
+        "B": "8", "b": "8",
+    })
+    return text.translate(trans)
 
 
 def normalize_text(text: str) -> str:
@@ -448,7 +537,11 @@ def normalize_text(text: str) -> str:
 
 def is_noise_text(text: str) -> bool:
     """
-    Kiểm tra xem chuỗi có phải là nhiễu, cảnh báo an toàn hoặc từ rác không liên quan.
+    Kiểm tra xem chuỗi có phải là nhiễu, cảnh báo an toàn hoặc từ rác không liên quan:
+    - BẢO TỒN SKU VÀ BRAND: Nếu dòng chữ chứa mã sản phẩm (SKU) hoặc thương hiệu tiềm năng,
+      TUYỆT ĐỐI KHÔNG coi là nhiễu (ngay cả khi đứng cùng dòng với '500 pcs' hay 'ages 8+').
+    - Lọc bỏ các cụm cảnh báo an toàn độc lập (choking hazard, small parts, nguy cơ nghẹt thở...).
+    - Lọc bỏ các chỉ dẫn độ tuổi và số mảnh ghép đứng riêng lẻ.
 
     Args:
         text (str): Chuỗi văn bản cần kiểm tra.
@@ -456,7 +549,11 @@ def is_noise_text(text: str) -> bool:
     Returns:
         bool: True nếu là nhiễu, False nếu là văn bản tiềm năng.
     """
+    if not text:
+        return True
+
     lower = text.lower().strip()
+    lower_ascii = strip_vietnamese_accents(lower)
 
     # Chuỗi quá ngắn (< 2 ký tự) hoặc chỉ chứa số đơn lẻ
     if len(lower) < 2:
@@ -466,21 +563,27 @@ def is_noise_text(text: str) -> bool:
     if not re.search(r"[a-zA-Z0-9]", lower):
         return True
 
+    # BẢO TỒN: Nếu dòng có chứa mã sản phẩm SKU hoặc Thương hiệu hợp lệ -> KHÔNG ĐƯỢC coi là nhiễu!
+    # Giúp bắt trọn các mã như '42143' khi in cùng dòng với '500 pcs ages 8+' trên vỏ hộp đồ chơi.
+    if extract_sku_or_model(text) or match_brand(text):
+        return False
+
     # Kiểm tra các cụm cảnh báo an toàn / quy chuẩn sản xuất trên vỏ hộp
     for stop in STOPWORDS:
-        if len(stop) > 3 and stop in lower:
+        stop_ascii = strip_vietnamese_accents(stop)
+        # Nếu dòng khớp trọn vẹn từ dừng
+        if lower == stop or lower_ascii == stop_ascii:
             return True
-        if lower == stop:
+        # Nếu dòng chứa các cụm cảnh báo an toàn dài đặc trưng
+        if len(stop) >= 8 and (stop in lower or stop_ascii in lower_ascii):
             return True
 
-    # Các mẫu cảnh báo độ tuổi thông dụng: "3+", "4-99", "ages 6+", "age 8 and up" (số tuổi <= 2 chữ số)
-    if re.search(r"^(?:ages?|for\s+ages)\s*\d{1,2}(?:\+|[-–]\s*\d{1,2})?$", lower):
-        return True
-    if re.search(r"^\d{1,2}\s*(?:\+|[-–]\s*\d{1,2})$", lower):
+    # Các mẫu cảnh báo độ tuổi đứng riêng: "3+", "4-99", "ages 6+", "age 8 and up"
+    if re.search(r"^(?:ages?|for\s+ages|tuoi|age)?\s*\d{1,2}(?:\+|[-–]\s*\d{1,2})?\s*(?:ages?|ans|tuoi)?$", lower_ascii):
         return True
 
-    # Mẫu số mảnh ghép LEGO: "500 pcs", "1024 pieces"
-    if re.search(r"^\d+\s*(?:pcs|pieces|teil|pièces)$", lower):
+    # Mẫu số mảnh ghép đứng riêng: "500 pcs", "1024 pieces", "500 manh"
+    if re.search(r"^\d+\s*(?:pcs|pieces|teil|pi[èe]ces|manh|chi\s*tiet)$", lower_ascii):
         return True
 
     return False
@@ -488,9 +591,11 @@ def is_noise_text(text: str) -> bool:
 
 def match_brand(text: str, threshold: float = 85.0) -> Optional[str]:
     """
-    So khớp mờ (Fuzzy Matching) để nhận diện thương hiệu đồ chơi nổi tiếng,
-    chịu được sai sót 1-2 ký tự do OCR (ví dụ: 'LECO' -> 'LEGO', 'HOTWHEELS' -> 'Hot Wheels').
-    Đặc biệt tối ưu nhận diện logo dạng ngọn lửa uốn lượn của Hot Wheels và các hãng xe mô hình.
+    So khớp mờ (Fuzzy Matching) nhận diện thương hiệu đồ chơi nổi tiếng:
+    - Chuẩn hóa nhầm lẫn ký tự OCR trước khi so khớp (0<->O, 1<->I, 5<->S, 8<->B).
+    - Tối ưu nhận diện logo dạng ngọn lửa uốn lượn của Hot Wheels, Mattel, Bandai.
+    - BẮT BUỘC CHẶN partial_ratio với chuỗi ngắn: độ dài văn bản và thương hiệu phải >= 4 ký tự
+      mới được dùng partial_ratio, triệt tiêu hoàn toàn lỗi nhận nhầm 'NE' thành 'NERF'.
 
     Args:
         text (str): Chuỗi cần kiểm tra.
@@ -499,177 +604,287 @@ def match_brand(text: str, threshold: float = 85.0) -> Optional[str]:
     Returns:
         Optional[str]: Tên thương hiệu chuẩn nếu khớp, ngược lại None.
     """
+    if not text or len(text.strip()) < 2:
+        return None
+
     text_clean = text.strip()
     text_lower = text_clean.lower()
     text_compact = re.sub(r"[\s\-_.:/]", "", text_lower)
 
-    # 0. Nhận diện đặc biệt cho Hot Wheels (font chữ uốn lượn dạng lửa hay bị OCR dính hoặc méo chữ)
-    if (
-        "hotwheel" in text_compact
-        or "hotweel" in text_compact
-        or "hotwhel" in text_compact
-        or re.search(r"\bhot\s*wheels?\b", text_lower)
-        or fuzz.ratio(text_compact, "hotwheels") >= 80.0
-    ):
-        return "Hot Wheels"
+    # 1. Áp dụng chuẩn hóa nhầm lẫn ký tự OCR (0->O, 1->I, 5->S, 8->B)
+    text_conf_norm = normalize_ocr_confusions_for_brand(text_clean).lower()
+    text_conf_compact = re.sub(r"[\s\-_.:/]", "", text_conf_norm)
+
+    # 2. Nhận diện chuyên sâu cho Hot Wheels (font chữ ngọn lửa uốn lượn)
+    for variant in [text_compact, text_conf_compact]:
+        if (
+            "hotwheel" in variant
+            or "hotweel" in variant
+            or "hotwhel" in variant
+            or re.search(r"\bhot\s*wheels?\b", text_lower)
+            or fuzz.ratio(variant, "hotwheels") >= 80.0
+        ):
+            return "Hot Wheels"
 
     # Nhận diện Mattel (công ty mẹ của Hot Wheels, Matchbox, Barbie)
-    if "mattel" in text_compact or fuzz.ratio(text_compact, "mattel") >= 85.0:
+    if "mattel" in text_compact or "mattel" in text_conf_compact or fuzz.ratio(text_compact, "mattel") >= 85.0:
         return "Mattel"
+
+    # 3. Quét vòng 1: ƯU TIÊN KHỚP CHÍNH XÁC TUYỆT ĐỐI (Exact Match)
+    # Tránh việc một brand đứng trước bị khớp sai số cướp mất brand đứng sau đang khớp 100%
+    for brand in KNOWN_BRANDS:
+        brand_lower = brand.lower()
+        if text_lower == brand_lower or text_conf_norm == brand_lower:
+            return brand
+
+    # 4. Quét vòng 2: So khớp không dấu cách (vd: "hotwheels" vs "hot wheels")
+    for brand in KNOWN_BRANDS:
+        brand_lower = brand.lower()
+        brand_no_space = brand_lower.replace(" ", "")
+        text_no_space = text_lower.replace(" ", "")
+        if text_no_space == brand_no_space or text_conf_compact == brand_no_space:
+            return brand
+        if fuzz.ratio(text_no_space, brand_no_space) >= 90.0 or fuzz.ratio(text_conf_compact, brand_no_space) >= 90.0:
+            return brand
+
+    # 5. Quét vòng 3: Chịu sai số 1 ký tự (dist <= 1)
+    for brand in KNOWN_BRANDS:
+        brand_lower = brand.lower()
+        brand_len = len(brand_lower)
+        dist = min(
+            Levenshtein.distance(text_lower, brand_lower),
+            Levenshtein.distance(text_conf_norm, brand_lower)
+        )
+        if dist <= 1 and abs(len(text_lower) - brand_len) <= 1:
+            return brand
+
+    # 6. Quét vòng 4: Chịu sai số 2 ký tự (chỉ áp dụng cho brand dài > 5 ký tự)
+    for brand in KNOWN_BRANDS:
+        brand_lower = brand.lower()
+        brand_len = len(brand_lower)
+        if brand_len > 5:
+            dist = min(
+                Levenshtein.distance(text_lower, brand_lower),
+                Levenshtein.distance(text_conf_norm, brand_lower)
+            )
+            if dist <= 2 and abs(len(text_lower) - brand_len) <= 2:
+                return brand
+
+    # 7. Quét vòng 5: So khớp tỉ lệ fuzz.ratio và partial_ratio có kiểm soát độ dài
+    best_brand: Optional[str] = None
+    best_score: float = 0.0
 
     for brand in KNOWN_BRANDS:
         brand_lower = brand.lower()
+        brand_len = len(brand_lower)
 
-        # 1. Khớp chính xác tuyệt đối (không phân biệt hoa/thường)
-        if text_lower == brand_lower:
-            return brand
+        ratio = max(fuzz.ratio(text_lower, brand_lower), fuzz.ratio(text_conf_norm, brand_lower))
+        if ratio >= threshold and ratio > best_score:
+            best_score = ratio
+            best_brand = brand
 
-        # 2. Chịu lỗi sai số 1 ký tự với thương hiệu ngắn (<= 5 ký tự như LEGO, NERF)
-        #    hoặc 2 ký tự với thương hiệu dài hơn (Hot Wheels, Transformers)
-        dist = Levenshtein.distance(text_lower, brand_lower)
-        if (len(brand_lower) <= 5 and dist <= 1) or (
-            len(brand_lower) > 5 and dist <= 2
-        ):
-            return brand
+        # CHẶN PARTIAL_RATIO VỚI CHUỖI NGẮN:
+        # Bắt buộc CẢ HAI chuỗi phải có độ dài >= 4 ký tự mới được xét partial_ratio!
+        # Ngăn chặn triệt để lỗi "NE" khớp với "NERF" hoặc "BA" khớp với "BANDAI".
+        if len(text_lower) >= 4 and brand_len >= 4 and len(text_lower) >= brand_len:
+            partial_score = max(
+                fuzz.partial_ratio(brand_lower, text_lower),
+                fuzz.partial_ratio(brand_lower, text_conf_norm)
+            )
+            if partial_score >= 90.0 and partial_score > best_score:
+                if re.search(rf"\b{re.escape(brand_lower)}\b", text_lower) or re.search(rf"\b{re.escape(brand_lower)}\b", text_conf_norm):
+                    best_score = partial_score
+                    best_brand = brand
 
-        # 3. So khớp không dấu cách (vd: "hotwheels" vs "hot wheels")
-        text_no_space = text_lower.replace(" ", "")
-        brand_no_space = brand_lower.replace(" ", "")
-        if text_no_space == brand_no_space or fuzz.ratio(text_no_space, brand_no_space) >= 85.0:
-            return brand
-
-        # 4. So khớp theo tỉ lệ fuzz.ratio tiêu chuẩn
-        ratio = fuzz.ratio(text_lower, brand_lower)
-        if ratio >= threshold:
-            return brand
-
-        # 5. So khớp bộ phận nếu text chứa thương hiệu bên trong (vd: "BANDAI SPIRITS", "LEGO City")
-        if len(text_lower) >= len(brand_lower):
-            partial_score = fuzz.partial_ratio(brand_lower, text_lower)
-            if partial_score >= 90.0:
-                # Kiểm tra ranh giới từ để tránh khớp nhầm
-                if re.search(rf"\b{re.escape(brand_lower)}\b", text_lower):
-                    return brand
-
-    return None
+    return best_brand
 
 
-def match_product_line(text: str, threshold: float = 85.0) -> Optional[str]:
+def match_product_line(
+    text: str,
+    known_brand: Optional[str] = None,
+    threshold: float = 85.0
+) -> Optional[str]:
     """
-    So khớp mờ để nhận diện dòng sản phẩm / series đồ chơi nổi tiếng
-    (ví dụ: 'Technic', 'Ninjago', 'Speed Champions', 'Monster Trucks', 'Studio Series').
+    So khớp mờ nhận diện dòng sản phẩm / series đồ chơi:
+    - Khi ĐÃ BIẾT thương hiệu (known_brand), chỉ so khớp trong nhóm sản phẩm của hãng đó (BRAND_PRODUCT_LINES).
+      Cách này giúp tốc độ nhanh hơn và triệt tiêu hoàn toàn khả năng nhầm chéo dòng sản phẩm giữa các hãng.
+    - Khi chưa biết thương hiệu, mới quét danh sách toàn cục KNOWN_PRODUCT_LINES.
+    - Áp dụng chuẩn hóa nhầm lẫn OCR (0<->O, 1<->I, 5<->S, 8<->B).
+    - CHẶN partial_ratio với chuỗi ngắn (< 4 ký tự).
 
     Args:
         text (str): Chuỗi cần kiểm tra.
+        known_brand (Optional[str]): Thương hiệu đã được nhận diện trước đó (ví dụ 'LEGO', 'Hot Wheels').
         threshold (float): Ngưỡng tương đồng tối thiểu (mặc định 85/100).
 
     Returns:
         Optional[str]: Tên dòng sản phẩm chuẩn nếu khớp, ngược lại None.
     """
-    text_clean = text.strip()
-    text_lower = text_clean.lower()
-
-    if len(text_lower) < 3:
+    if not text or len(text.strip()) < 3:
         return None
 
-    for line in KNOWN_PRODUCT_LINES:
+    text_clean = text.strip()
+    text_lower = text_clean.lower()
+    text_conf_norm = normalize_ocr_confusions_for_brand(text_clean).lower()
+
+    # Xác định danh sách dòng sản phẩm cần duyệt: Ưu tiên nhóm của thương hiệu nếu đã biết
+    target_lines: List[str] = []
+    if known_brand and known_brand in BRAND_PRODUCT_LINES:
+        target_lines = BRAND_PRODUCT_LINES[known_brand]
+    else:
+        # Nếu chưa biết thương hiệu, kiểm tra xem text có chứa gợi ý thương hiệu nào không
+        matched_scoped = False
+        for b_name, b_lines in BRAND_PRODUCT_LINES.items():
+            if b_name.lower() in text_lower:
+                target_lines = b_lines
+                matched_scoped = True
+                break
+        if not matched_scoped:
+            target_lines = KNOWN_PRODUCT_LINES
+
+    for line in target_lines:
         line_lower = line.lower()
-        if text_lower == line_lower:
+        line_len = len(line_lower)
+
+        # 1. Khớp chính xác tuyệt đối
+        if text_lower == line_lower or text_conf_norm == line_lower:
             return line
 
-        dist = Levenshtein.distance(text_lower, line_lower)
-        if (len(line_lower) <= 5 and dist <= 1) or (len(line_lower) > 5 and dist <= 2):
+        # 2. Sai số Levenshtein khi độ dài tương đương
+        dist = min(
+            Levenshtein.distance(text_lower, line_lower),
+            Levenshtein.distance(text_conf_norm, line_lower)
+        )
+        if (line_len <= 5 and dist <= 1 and abs(len(text_lower) - line_len) <= 1) or (
+            line_len > 5 and dist <= 2 and abs(len(text_lower) - line_len) <= 2
+        ):
             return line
 
-        if fuzz.ratio(text_lower, line_lower) >= threshold:
+        # 3. So khớp tỉ lệ fuzz.ratio
+        ratio = max(fuzz.ratio(text_lower, line_lower), fuzz.ratio(text_conf_norm, line_lower))
+        if ratio >= threshold:
             return line
 
-        # So khớp bộ phận nếu chứa ranh giới từ
-        if len(text_lower) >= len(line_lower):
-            if re.search(rf"\b{re.escape(line_lower)}\b", text_lower):
-                return line
+        # 4. Chặn partial_ratio với chuỗi ngắn (< 4 ký tự)
+        if len(text_lower) >= 4 and line_len >= 4 and len(text_lower) >= line_len:
+            if fuzz.partial_ratio(line_lower, text_lower) >= 90.0 or fuzz.partial_ratio(line_lower, text_conf_norm) >= 90.0:
+                if re.search(rf"\b{re.escape(line_lower)}\b", text_lower) or re.search(rf"\b{re.escape(line_lower)}\b", text_conf_norm):
+                    return line
 
     return None
 
 
-def extract_sku_or_model(text: str) -> List[str]:
+def extract_sku_or_model(text: str, brand: Optional[str] = None) -> List[str]:
     """
-    Trích xuất mã sản phẩm, SKU, số hiệu bộ đồ chơi hoặc tỷ lệ mô hình bằng biểu thức chính quy (Regex).
-
-    Giải thích chi tiết các thành phần Regex:
-    1. Tỷ lệ mô hình xe / Gunpla (Scale ratio):
-       - Regex: r'\\b(?:(?:HG|MG|PG|RG|EG|SD)\\s*)?(?:1\\s*[/:]\\s*(?:64|100|144|72|48|32|24|18|12))\\b'
-       - \\b: Ranh giới từ (word boundary).
-       - (?:(?:HG|MG|PG|RG|EG|SD)\\s*)?: Bắt các phân hạng Gunpla tùy chọn đứng trước (vd: HG, MG).
-       - 1\\s*[/:]\\s*: Bắt số 1 cùng dấu gạch chéo '/' hoặc hai chấm ':' (vd: '1/144', '1:64').
-       - (?:64|100|144|72|48|32|24|18|12): Các kích thước tỉ lệ tiêu chuẩn trong giới mô hình.
-
-    2. Mã sản phẩm / SKU hỗn hợp chữ và số (Alphanumeric SKU):
-       - Regex: r'\\b[A-Za-z0-9]{1,5}(?:[-_][A-Za-z0-9]{1,5})+\\b' và r'\\b[A-Za-z]{1,4}[0-9]{2,6}[A-Za-z0-9]?\\b'
-       - \\b[A-Za-z0-9]{1,5}(?:[-_][A-Za-z0-9]{1,5})+\\b: Bắt các mã có dấu gạch nối phức hợp
-         (vd: 'RX-78-2', 'HW-1234', 'B-1234', 'MS-06S').
-       - r'\\b[A-Za-z]{1,4}[0-9]{2,6}[A-Za-z0-9]?\\b': Bắt các mã dính liền chữ trước số sau
-         (vd: 'HW123', 'CT01').
-       - Điều kiện kiểm tra: Chuỗi bắt buộc phải chứa ít nhất 1 chữ cái và ít nhất 1 chữ số.
-
-    3. Dãy số định danh bộ đồ chơi (LEGO Set ID / Serial):
-       - Regex: r'\\b\\d{4,6}\\b'
-       - \\b: Ranh giới từ.
-       - \\d{4,6}: Bắt dãy từ 4 đến 6 chữ số liên tiếp (vd: '60337', '75192').
-       - Loại trừ các năm sản xuất phổ biến từ 1980 đến 2030 khi đứng một mình.
+    Trích xuất mã sản phẩm, SKU, số hiệu bộ đồ chơi hoặc tỷ lệ mô hình bằng Regex ngữ cảnh:
+    - BẮT BUỘC KIỂM TRA NGỮ CẢNH ĐỂ LOẠI TRỪ:
+      + Số đứng cạnh pcs/pieces/pièces/teil/mảnh ghép -> là số mảnh, KHÔNG PHẢI SKU!
+      + Số đứng cạnh age/ages/tuổi/+ -> là độ tuổi, KHÔNG PHẢI SKU!
+      + Dãy số biểu thị năm (1980-2030) đứng độc lập -> KHÔNG PHẢI SKU!
+    - BIỂU THỨC CHÍNH QUY CHUYÊN BIỆT THEO THƯƠNG HIỆU:
+      + LEGO: Dãy 4-6 chữ số (phổ biến nhất 5 số như 42143, 60337, 75192).
+      + Nerf: Dạng 1 chữ cái + 4 số (như F0931, E9952).
+      + Mattel / Hot Wheels: Dạng 1-2 chữ cái + 3-4 ký tự số/chữ (như HNJ81, HKY02, GJT68).
+      + Bandai: Tỷ lệ mô hình (1/144, 1/100, 1:64), phân hạng (HG, MG, RG), mã mecha (RX-78-2).
 
     Args:
         text (str): Chuỗi văn bản đầu vào.
+        brand (Optional[str]): Tên thương hiệu đã nhận diện (nếu có).
 
     Returns:
-        List[str]: Danh sách các chuỗi SKU/tỷ lệ trích xuất được.
+        List[str]: Danh sách các chuỗi SKU/tỷ lệ trích xuất hợp lệ.
     """
+    if not text:
+        return []
+
+    text_clean = text.strip()
+    text_lower = text_clean.lower()
     matches: List[str] = []
     seen: Set[str] = set()
 
-    # 1. Tỷ lệ mô hình (Scale ratio)
+    # --- 1. PHÁT HIỆN VÀ LOẠI TRỪ CÁC SỐ THUỘC NGỮ CẢNH MẢNH GHÉP / ĐỘ TUỔI ---
+    ignored_numbers: Set[str] = set()
+
+    # A. Số mảnh ghép (pieces / pcs / teil / mảnh)
+    for m in re.finditer(r"\b(\d+)\s*(?:pcs|pieces|teil|pi[èe]ces|teilen|m[ảa]nh|chi\s*ti[ếe]t)\b", text_lower):
+        ignored_numbers.add(m.group(1))
+
+    # B. Độ tuổi (ages 8+, age 6-12, 3+)
+    for m in re.finditer(r"(?:ages?|age|for\s+ages|tu[ổo]i|ans)\s*(\d{1,2})\b", text_lower):
+        ignored_numbers.add(m.group(1))
+    for m in re.finditer(r"\b(\d{1,2})\s*(?:\+|[-–]\s*\d{1,2})\s*(?:ages?|ans|tu[ổo]i)?\b", text_lower):
+        ignored_numbers.add(m.group(1))
+
+    # C. Năm sản xuất đứng lẻ (1980 - 2030)
+    for m in re.finditer(r"\b(19[89]\d|20[0-3]\d)\b", text):
+        ignored_numbers.add(m.group(1))
+
+    # --- 2. TỶ LỆ MÔ HÌNH (Scale ratio: 1/144, 1/64, HG 1/144) ---
     scale_pattern = (
         r"\b(?:(?:HG|MG|PG|RG|EG|SD)\s*)?"
         r"(?:1\s*[/:]\s*(?:64|100|144|72|48|32|24|18|12))\b"
     )
-    for m in re.finditer(scale_pattern, text, re.IGNORECASE):
+    for m in re.finditer(scale_pattern, text_clean, re.IGNORECASE):
         cleaned_scale = re.sub(r"\s+", "", m.group().upper())
         if cleaned_scale not in seen:
             seen.add(cleaned_scale)
             matches.append(cleaned_scale)
 
-    # 2. Mã sản phẩm có gạch nối hỗn hợp (ví dụ: RX-78-2, HW-1234, B-1234)
+    # --- 3. REGEX CHUYÊN BIỆT THEO THƯƠNG HIỆU ---
+    brand_upper = (brand or "").upper()
+
+    # A. LEGO SKU: 4 đến 6 chữ số
+    if "LEGO" in brand_upper:
+        for m in re.finditer(r"\b\d{4,6}\b", text_clean):
+            num_val = m.group().strip()
+            if num_val not in ignored_numbers and num_val not in seen:
+                seen.add(num_val)
+                matches.append(num_val)
+
+    # B. Nerf SKU: F/E/A/B + 4 số
+    elif "NERF" in brand_upper:
+        for m in re.finditer(r"\b[A-Za-z]\d{4}\b", text_clean):
+            sku_val = m.group().strip().upper()
+            if sku_val not in seen:
+                seen.add(sku_val)
+                matches.append(sku_val)
+
+    # C. Mattel / Hot Wheels: 1-2 chữ cái + 3-4 ký tự (như HNJ81, HKY02, GJT68)
+    elif "HOT WHEELS" in brand_upper or "MATTEL" in brand_upper:
+        for m in re.finditer(r"\b[A-Za-z]{1,2}[0-9A-Za-z]{3,4}\b", text_clean):
+            sku_val = m.group().strip().upper()
+            # Bắt buộc có cả chữ và số để tránh bắt nhầm từ tiếng Anh
+            if re.search(r"[A-Z]", sku_val) and re.search(r"[0-9]", sku_val):
+                if sku_val not in seen and sku_val not in {"3+", "4+", "5+", "6+", "8+"}:
+                    seen.add(sku_val)
+                    matches.append(sku_val)
+
+    # --- 4. REGEX SKU TỔNG QUÁT (Dùng cho mọi hãng và khi chưa rõ hãng) ---
+    # Mã có gạch nối hỗn hợp (RX-78-2, HW-1234, MS-06S)
     hyphen_sku_pattern = r"\b[A-Za-z0-9]{1,5}(?:[-_][A-Za-z0-9]{1,5})+\b"
-    for m in re.finditer(hyphen_sku_pattern, text):
-        val = m.group().strip()
-        # Đảm bảo có cả chữ và số
-        if re.search(r"[A-Za-z]", val) and re.search(r"[0-9]", val):
-            val_upper = val.upper()
-            if val_upper not in seen:
-                seen.add(val_upper)
-                matches.append(val_upper)
-
-    # 3. Mã sản phẩm dính liền chữ và số (ví dụ: HW123, CT99)
-    joined_sku_pattern = r"\b[A-Za-z]{1,4}[0-9]{2,6}[A-Za-z0-9]?\b"
-    for m in re.finditer(joined_sku_pattern, text):
+    for m in re.finditer(hyphen_sku_pattern, text_clean):
         val = m.group().strip().upper()
-        if val not in seen:
+        if re.search(r"[A-Z]", val) and re.search(r"[0-9]", val):
+            if val not in seen:
+                seen.add(val)
+                matches.append(val)
+
+    # Mã dính liền chữ trước số sau (HW123, CT01)
+    joined_sku_pattern = r"\b[A-Za-z]{1,4}[0-9]{2,6}[A-Za-z0-9]?\b"
+    for m in re.finditer(joined_sku_pattern, text_clean):
+        val = m.group().strip().upper()
+        if val not in seen and val not in ignored_numbers:
             seen.add(val)
             matches.append(val)
 
-    # 4. Dãy số định danh bộ đồ chơi (LEGO Set ID: 60337, 75192)
-    num_pattern = r"\b\d{4,6}\b"
-    for m in re.finditer(num_pattern, text):
-        val = m.group().strip()
-        # Kiểm tra xem số này có phải là một phần của SKU đã bắt trước đó không
-        if any(val in s for s in seen):
-            continue
-        # Bỏ qua các năm thông dụng 1980 - 2030 nếu đứng riêng lẻ
-        if 1980 <= int(val) <= 2030:
-            continue
-        if val not in seen:
-            seen.add(val)
-            matches.append(val)
+    # Dãy số 4-6 chữ số (nếu chưa có hãng hoặc hãng khác)
+    if not matches:
+        for m in re.finditer(r"\b\d{4,6}\b", text_clean):
+            val = m.group().strip()
+            if val not in ignored_numbers and val not in seen:
+                if not any(val in s for s in seen):
+                    seen.add(val)
+                    matches.append(val)
 
     return matches
 
@@ -726,12 +941,12 @@ def extract_text_and_keywords(
     if len(ocr_res_enh) >= 2:
         has_strong_clue = True
     elif len(ocr_res_enh) == 1:
-        text_first = ocr_res_enh[0][0]
+        text_first = ocr_res_enh[0]["text"]
         if match_brand(text_first) or extract_sku_or_model(text_first) or match_product_line(text_first):
             has_strong_clue = True
 
     # Chỉ chạy fallback trên ảnh gốc nếu ảnh tăng cường chưa tìm thấy chữ đủ rõ
-    ocr_res_orig: List[Tuple[str, float]] = []
+    ocr_res_orig: List[Dict[str, Any]] = []
     if not has_strong_clue:
         if progress_callback:
             progress_callback(65, "🔍 Đang quét bổ trợ trên ảnh gốc để bảo đảm không sót chữ...")
@@ -739,26 +954,38 @@ def extract_text_and_keywords(
 
     if progress_callback:
         conf_pct_str = f"{int(min_keyword_conf * 100)}%"
-        progress_callback(85, f"🎯 Đang lọc chữ nhiễu và bóc tách từ khóa độ tin cậy > {conf_pct_str}...")
+        progress_callback(85, f"🎯 Đang phân tích tọa độ hộp chữ và bóc tách từ khóa > {conf_pct_str}...")
 
-    # 2. Hợp nhất kết quả và loại bỏ trùng lặp (giữ bản có confidence cao hơn)
-    merged_dict: Dict[str, Tuple[str, float]] = {}
+    # 2. Hợp nhất kết quả và loại bỏ trùng lặp (giữ bản có confidence cao nhất kèm thông tin hình học)
+    merged_items: Dict[str, Dict[str, Any]] = {}
 
-    for text_raw, score in ocr_res_enh + ocr_res_orig:
+    for item in ocr_res_enh + ocr_res_orig:
+        text_raw = item["text"]
         cleaned = normalize_text(text_raw)
         if not cleaned or is_noise_text(cleaned):
             continue
 
         lower_key = cleaned.lower()
-        if lower_key not in merged_dict:
-            merged_dict[lower_key] = (cleaned, score)
+        if lower_key not in merged_items:
+            item_copy = dict(item)
+            item_copy["text"] = cleaned
+            merged_items[lower_key] = item_copy
         else:
-            # Cập nhật nếu bản này có độ tin cậy cao hơn
-            if score > merged_dict[lower_key][1]:
-                merged_dict[lower_key] = (cleaned, score)
+            if item["score"] > merged_items[lower_key]["score"]:
+                item_copy = dict(item)
+                item_copy["text"] = cleaned
+                merged_items[lower_key] = item_copy
 
+    items_list: List[Dict[str, Any]] = list(merged_items.values())
+
+    # Tính toán chiều cao chữ lớn nhất trong toàn bộ ảnh (để so sánh kích thước font chữ tương đối)
+    max_box_h = max([it.get("box_h", 1) for it in items_list], default=1)
+
+    # raw_texts giữ đúng kiểu dữ liệu List[Tuple[str, float]] để tương thích 100% với giao diện app.py
     raw_texts: List[Tuple[str, float]] = sorted(
-        merged_dict.values(), key=lambda x: x[1], reverse=True
+        [(it["text"], it["score"]) for it in items_list],
+        key=lambda x: x[1],
+        reverse=True
     )
 
     keyword_tokens: List[str] = []
@@ -789,7 +1016,6 @@ def extract_text_and_keywords(
         final_tokens: List[str] = []
         current_length = 0
         for token in keyword_tokens:
-            # Loại bỏ chữ toy/toys nếu nằm ở giữa danh sách
             if token.lower() in {"toy", "toys"}:
                 continue
             if len(final_tokens) >= 8:
@@ -808,7 +1034,7 @@ def extract_text_and_keywords(
         return f"{base_res} {toy_tag}".strip()
 
     # Trường hợp PaddleOCR không tìm thấy chữ nào trên ảnh:
-    if not raw_texts:
+    if not items_list:
         if enable_gemini_fallback:
             if progress_callback:
                 progress_callback(90, "🤖 PaddleOCR không phát hiện chữ, đang chuyển sang Gemini Flash...")
@@ -824,7 +1050,102 @@ def extract_text_and_keywords(
                 st.warning(f"Gemini fallback thất bại: {e}")
         return [], "", False
 
-    # 3. Phân loại và chấm điểm các thành phần từ khóa
+    # --- 3. GHÉP TOKEN LIỀN KỀ (N-GRAM MERGING) & KHAI THÁC TỌA ĐỘ BOUNDING BOX ---
+    # Sinh các ứng viên ghép token (ví dụ: 'HOT' + 'WHEELS' -> 'HOT WHEELS' / 'HOTWHEELS')
+    # giúp bắt trọn vẹn thương hiệu ngay cả khi OCR tách thành nhiều bounding boxes rời rạc
+    candidate_tokens: List[Dict[str, Any]] = []
+
+    # A. Thêm các token đơn lẻ gốc kèm điểm số hình học
+    for it in items_list:
+        conf = it["score"]
+        if conf < min_keyword_conf:
+            continue
+
+        box_h = it.get("box_h", 1)
+        rel_y = it.get("rel_y", 0.5)
+        rel_h = box_h / max(max_box_h, 1)
+
+        # ĐIỂM HÌNH HỌC (Geometry Boost):
+        # - Chữ to nhất hộp (rel_h >= 0.65): Thường là Thương hiệu hoặc Tên sản phẩm -> +25đ
+        # - Nửa trên hộp (rel_y <= 0.45): Vị trí vàng của Logo và Title -> +20đ
+        # - Sát đáy hộp & chữ nhỏ (rel_y >= 0.75 & rel_h <= 0.35): Khu vực cảnh báo an toàn -> -30đ
+        geo_boost = 0.0
+        if rel_h >= 0.65:
+            geo_boost += 25.0
+        elif rel_h >= 0.45:
+            geo_boost += 12.0
+
+        if rel_y <= 0.45:
+            geo_boost += 20.0
+        elif rel_y >= 0.75 and rel_h <= 0.35:
+            geo_boost -= 30.0
+
+        it_record = dict(it)
+        it_record["geo_boost"] = geo_boost
+        candidate_tokens.append(it_record)
+
+    # B. Ghép token liền kề giữa 2 dòng chữ OCR kế tiếp (N-gram Box Merging)
+    for i in range(len(items_list) - 1):
+        it1 = items_list[i]
+        it2 = items_list[i + 1]
+        t1, t2 = it1["text"], it2["text"]
+        if is_noise_text(t1) or is_noise_text(t2):
+            continue
+
+        combined_score = min(it1["score"], it2["score"])
+        combined_h = max(it1.get("box_h", 1), it2.get("box_h", 1))
+        avg_rel_y = (it1.get("rel_y", 0.5) + it2.get("rel_y", 0.5)) / 2.0
+        rel_h = combined_h / max(max_box_h, 1)
+
+        geo_boost = 0.0
+        if rel_h >= 0.65:
+            geo_boost += 25.0
+        if avg_rel_y <= 0.45:
+            geo_boost += 20.0
+
+        # Ghép có dấu cách ("HOT WHEELS")
+        candidate_tokens.append({
+            "text": f"{t1} {t2}",
+            "score": combined_score,
+            "geo_boost": geo_boost,
+            "is_merged": True,
+        })
+        # Ghép không dấu cách ("HOTWHEELS")
+        candidate_tokens.append({
+            "text": f"{t1}{t2}",
+            "score": combined_score,
+            "geo_boost": geo_boost,
+            "is_merged": True,
+        })
+
+    # C. Ghép các từ bên trong cùng 1 dòng text (Word-level Merging)
+    for it in items_list:
+        words = it["text"].split()
+        if len(words) >= 2:
+            geo_boost = 0.0
+            rel_h = it.get("box_h", 1) / max(max_box_h, 1)
+            if rel_h >= 0.65:
+                geo_boost += 25.0
+            if it.get("rel_y", 0.5) <= 0.45:
+                geo_boost += 20.0
+
+            for w_idx in range(len(words) - 1):
+                w_pair = f"{words[w_idx]} {words[w_idx + 1]}"
+                w_compact = f"{words[w_idx]}{words[w_idx + 1]}"
+                candidate_tokens.append({
+                    "text": w_pair,
+                    "score": it["score"],
+                    "geo_boost": geo_boost,
+                    "is_merged": True,
+                })
+                candidate_tokens.append({
+                    "text": w_compact,
+                    "score": it["score"],
+                    "geo_boost": geo_boost,
+                    "is_merged": True,
+                })
+
+    # 4. Phân loại và chấm điểm các thành phần từ khóa
     detected_brands: List[Tuple[str, float]] = []
     detected_lines: List[Tuple[str, float]] = []
     detected_skus: List[Tuple[str, float]] = []
@@ -835,40 +1156,70 @@ def extract_text_and_keywords(
     seen_lines: Set[str] = set()
     seen_skus: Set[str] = set()
 
-    for text_clean, conf in raw_texts:
-        # LỌC ĐỘ TIN CẬY: Chỉ lấy từ khóa có độ tin cậy >= min_keyword_conf
-        # (Mô hình Flash / Mobile: >= 85%, Mô hình Standard / Medium: >= 95%)
-        if conf < min_keyword_conf:
-            continue
+    # --- BƯỚC 4A: QUÉT TÌM THƯƠNG HIỆU TRƯỚC ---
+    primary_brand: Optional[str] = None
+    for cand in candidate_tokens:
+        text_clean = cand["text"]
+        conf = cand["score"]
+        geo_boost = cand.get("geo_boost", 0.0)
 
-        # A. Nhận diện thương hiệu bằng so khớp mờ
         brand_match = match_brand(text_clean)
         if brand_match and brand_match not in seen_brands:
-            detected_brands.append((brand_match, 100.0 + conf))
+            brand_score = 100.0 + (conf * 10.0) + geo_boost
+            detected_brands.append((brand_match, brand_score))
             seen_brands.add(brand_match)
+            if primary_brand is None:
+                primary_brand = brand_match
 
-        # B. Trích xuất SKU, mã sản phẩm hoặc tỷ lệ
-        skus = extract_sku_or_model(text_clean)
+    # Sắp xếp thương hiệu theo điểm cao nhất
+    detected_brands.sort(key=lambda x: x[1], reverse=True)
+    if detected_brands:
+        primary_brand = detected_brands[0][0]
+
+    # --- BƯỚC 4B: QUÉT SKU VÀ DÒNG SẢN PHẨM (DỰA TRÊN THƯƠNG HIỆU ĐÃ BIẾT) ---
+    for cand in candidate_tokens:
+        text_clean = cand["text"]
+        conf = cand["score"]
+        geo_boost = cand.get("geo_boost", 0.0)
+        is_merged = cand.get("is_merged", False)
+
+        # B. Trích xuất SKU (áp dụng Regex theo thương hiệu & loại trừ ngữ cảnh pcs/age)
+        skus = extract_sku_or_model(text_clean, brand=primary_brand)
         for s in skus:
             if s not in seen_skus:
-                detected_skus.append((s, 85.0 + conf))
+                sku_score = 85.0 + (conf * 10.0) + geo_boost
+                detected_skus.append((s, sku_score))
                 seen_skus.add(s)
 
-        # C. Nhận diện dòng sản phẩm / series nổi tiếng (Technic, Ninjago, Monster Trucks...)
-        line_match = match_product_line(text_clean)
+        # C. Nhận diện dòng sản phẩm / series phụ thuộc thương hiệu (BRAND_PRODUCT_LINES)
+        line_match = match_product_line(text_clean, known_brand=primary_brand)
         if line_match and line_match not in seen_lines and line_match not in seen_brands:
-            detected_lines.append((line_match, 75.0 + conf))
+            line_score = 75.0 + (conf * 10.0) + geo_boost
+            detected_lines.append((line_match, line_score))
             seen_lines.add(line_match)
 
-        # D. Nhận diện cụm từ in hoa nổi bật (vd: 'PASSENGER TRAIN', 'CITY')
-        words = text_clean.split()
-        if 1 <= len(words) <= 4 and text_clean.isupper() and len(text_clean) >= 3:
-            if text_clean.upper() not in seen_skus and text_clean.title() not in seen_lines:
-                detected_caps.append((text_clean, 65.0 + conf))
-        else:
-            detected_others.append((text_clean, 40.0 * conf))
+        # D. Nhận diện cụm từ in hoa nổi bật (chỉ xét các token gốc, không xét token ghép)
+        if not is_merged:
+            # Nếu dòng text chứa các từ chỉ quy cách (pcs, pieces, ages) hoặc đã trích xuất SKU từ dòng này,
+            # bỏ qua các từ số/chữ vụn còn lại để tránh lọt số mảnh ghép hay độ tuổi vào từ khóa
+            has_spec_words = any(w in text_clean.lower() for w in ["pcs", "pieces", "teil", "pièces", "ages", "age", "tuổi"])
+            if not skus and not has_spec_words:
+                words = text_clean.split()
+                if 1 <= len(words) <= 4 and text_clean.isupper() and len(text_clean) >= 3:
+                    if text_clean.upper() not in seen_skus and text_clean.title() not in seen_lines and text_clean.title() not in seen_brands:
+                        cap_score = 65.0 + (conf * 10.0) + geo_boost
+                        detected_caps.append((text_clean, cap_score))
+                else:
+                    other_score = 40.0 * conf + geo_boost
+                    detected_others.append((text_clean, other_score))
 
-    # 4. Ghép final_keyword theo thứ tự ưu tiên: Thương hiệu -> SKU -> Dòng sản phẩm -> Cụm in hoa -> Từ khác
+    # Sắp xếp các danh mục theo điểm số giảm dần (đã tích hợp Geometry Boost)
+    detected_skus.sort(key=lambda x: x[1], reverse=True)
+    detected_lines.sort(key=lambda x: x[1], reverse=True)
+    detected_caps.sort(key=lambda x: x[1], reverse=True)
+    detected_others.sort(key=lambda x: x[1], reverse=True)
+
+    # 5. Ghép final_keyword theo thứ tự ưu tiên: Thương hiệu -> SKU -> Dòng sản phẩm -> Cụm in hoa -> Từ khác
     for b_name, _ in detected_brands:
         for w in b_name.split():
             add_token(w)
@@ -926,16 +1277,18 @@ def extract_text_and_keywords(
                     if b_match and b_match not in seen_brands:
                         detected_brands.insert(0, (b_match, 100.0))
                         seen_brands.add(b_match)
+                        if primary_brand is None:
+                            primary_brand = b_match
 
                     # Kiểm tra xem g_kw có phải SKU không
-                    skus = extract_sku_or_model(g_clean)
+                    skus = extract_sku_or_model(g_clean, brand=primary_brand)
                     for s in skus:
                         if s not in seen_skus:
                             detected_skus.append((s, 90.0))
                             seen_skus.add(s)
 
                     # Kiểm tra xem g_kw có phải dòng sản phẩm không
-                    l_match = match_product_line(g_clean)
+                    l_match = match_product_line(g_clean, known_brand=primary_brand)
                     if l_match and l_match not in seen_lines and l_match not in seen_brands:
                         detected_lines.append((l_match, 80.0))
                         seen_lines.add(l_match)
