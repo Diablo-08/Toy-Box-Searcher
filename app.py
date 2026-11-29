@@ -204,7 +204,7 @@ def on_ocr_model_change() -> None:
 
 
 OCR_MODEL_LABELS = {
-    "mobile": "⚡ Flash (~0.7s - Khuyên dùng)",
+    "mobile": "⚡ Flash (Tốc độ nhanh)",
     "medium": "🎯 Standard (Chính xác cao)",
 }
 
