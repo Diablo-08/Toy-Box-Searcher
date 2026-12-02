@@ -1350,6 +1350,153 @@ def extract_sku_or_model(text: str, brand: Optional[str] = None) -> List[str]:
 
 _LAST_OCR_BOXES: List[Dict[str, Any]] = []
 
+# Từ điển các từ tiêu đề & mô tả phổ biến trên bao bì đồ chơi (dùng để sửa lỗi OCR 1 ký tự như INTERNATIONAU -> INTERNATIONAL)
+OCR_TITLE_DICTIONARY: Set[str] = {
+    "INTERNATIONAL", "STATION", "MOTORIZED", "LIGHTHOUSE", "ADVENTURE", "ADVENTURES",
+    "COLLECTION", "COLLECTOR", "EDITION", "SPECIAL", "LIMITED", "ANNIVERSARY",
+    "TRANSFORMING", "CONSTRUCTION", "EXPLORER", "DISCOVERY", "GALAXY", "SPACESHIP",
+    "HELICOPTER", "EXCAVATOR", "BULLDOZER", "MONSTER", "RACING", "CHAMPION",
+    "SUPERCARS", "SUPERCAR", "HYPERCAR", "MOTORCYCLE", "SUBMARINE", "DINOSAUR",
+    "JURASSIC", "KINGDOM", "CASTLE", "FORTRESS", "POLICE", "RESCUE", "AIRPORT",
+    "EXPRESS", "PASSENGER", "FREIGHT", "ARCHITECT", "ARCHITECTURE", "ULTIMATE",
+    "DELUXE", "PREMIUM", "ORIGINAL", "CLASSIC", "VINTAGE", "MINIFIGURES",
+    "MINIFIGURE", "ACCESSORIES", "BUILDING", "PLAYSET", "VEHICLES", "CARRERA",
+    "ROADSTER", "CONVERTIBLE", "CHALLENGER", "INTERCEPTOR", "DESTROYER",
+    "GUARDIANS", "AVENGERS", "TRANSFORMERS", "HAULINATOR", "SPIDERMAN",
+    "BATMOBILE", "MILLENNIUM", "FALCON", "STARFIGHTER", "TRANSPORTER",
+}
+
+
+def _match_case_style(corrected_upper: str, original: str) -> str:
+    """Giữ nguyên kiểu viết hoa/thường gần nhất với từ gốc."""
+    if original.isupper():
+        return corrected_upper
+    if original[:1].isupper():
+        return corrected_upper.title()
+    return corrected_upper.lower()
+
+
+def correct_ocr_spelling(text: str) -> str:
+    """
+    Sửa lỗi chính tả OCR nhẹ (0/1/5/8 -> O/I/S/B hoặc sai 1 ký tự) dựa trên từ điển tiêu đề đồ chơi.
+    Không chạm vào mã SKU hay từ ngắn (< 5 ký tự) để tránh sửa nhầm tên riêng.
+    """
+    if not text:
+        return ""
+    known_exact = {b.upper() for b in KNOWN_BRANDS} | {l.upper() for l in KNOWN_PRODUCT_LINES}
+    out_words: List[str] = []
+    for w in text.split():
+        w_upper = w.upper()
+        if len(w) < 5 or w_upper in OCR_TITLE_DICTIONARY or w_upper in known_exact:
+            out_words.append(w)
+            continue
+
+        # 1. Thử chuẩn hóa ký tự số bị nhận nhầm (LIGHTH0USE -> LIGHTHOUSE)
+        if re.search(r"[A-Za-z]", w) and re.search(r"[0158]", w):
+            w_norm = w.translate(str.maketrans({"0": "O", "1": "I", "5": "S", "8": "B"}))
+            if w_norm.upper() in OCR_TITLE_DICTIONARY:
+                out_words.append(_match_case_style(w_norm.upper(), w))
+                continue
+
+        # 2. So khớp mờ khoảng cách Levenshtein == 1 cho từ toàn chữ cái độ dài >= 6
+        if w.isalpha() and len(w) >= 6:
+            best_match: Optional[str] = None
+            best_len_diff = 99
+            for cand in OCR_TITLE_DICTIONARY:
+                len_diff = abs(len(cand) - len(w_upper))
+                if len_diff > 1:
+                    continue
+                if Levenshtein.distance(w_upper, cand) == 1:
+                    if len_diff < best_len_diff or (len_diff == best_len_diff and (best_match is None or cand < best_match)):
+                        best_match = cand
+                        best_len_diff = len_diff
+            if best_match:
+                out_words.append(_match_case_style(best_match, w))
+                continue
+
+        out_words.append(w)
+    return " ".join(out_words)
+
+
+def _group_horizontal_boxes(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Gộp các bounding box nằm cùng một hàng ngang và gần nhau (cùng cỡ chữ)
+    thành cụm từ liên hoàn trước khi chấm điểm (vd: 'Space' + 'Station' -> 'Space Station').
+    """
+    valid: List[Dict[str, Any]] = []
+    others: List[Dict[str, Any]] = []
+    for it in items:
+        box = it.get("box", [0, 0, 0, 0])
+        if len(box) == 4 and any(box):
+            valid.append(dict(it))
+        else:
+            others.append(dict(it))
+
+    if len(valid) <= 1:
+        return items
+
+    # Sắp xếp theo (y_center, x1)
+    valid.sort(key=lambda it: ((it["box"][1] + it["box"][3]) / 2.0, it["box"][0]))
+
+    # Phân nhóm theo dòng ngang trước
+    lines: List[List[Dict[str, Any]]] = []
+    for it in valid:
+        yc = (it["box"][1] + it["box"][3]) / 2.0
+        bh = max(it.get("box_h", 1), 1)
+        placed = False
+        for line in lines:
+            ref = line[-1]
+            ref_yc = (ref["box"][1] + ref["box"][3]) / 2.0
+            ref_bh = max(ref.get("box_h", 1), 1)
+            if abs(yc - ref_yc) <= 0.55 * min(bh, ref_bh):
+                line.append(it)
+                placed = True
+                break
+        if not placed:
+            lines.append([it])
+
+    grouped: List[Dict[str, Any]] = []
+    for line in lines:
+        line.sort(key=lambda it: it["box"][0])
+        cur = dict(line[0])
+        for nxt in line[1:]:
+            cur_box = cur["box"]
+            nxt_box = nxt["box"]
+            cur_h = max(cur.get("box_h", 1), 1)
+            nxt_h = max(nxt.get("box_h", 1), 1)
+            h_ratio = cur_h / nxt_h
+            gap_x = nxt_box[0] - cur_box[2]
+            cur_txt = cur["text"].strip()
+            nxt_txt = nxt["text"].strip()
+
+            # Không gộp nếu khác biệt cỡ chữ lớn, quá xa nhau, hoặc là số đứng riêng / từ dừng
+            can_merge = (
+                0.55 <= h_ratio <= 1.85
+                and -0.25 * min(cur_h, nxt_h) <= gap_x <= 1.6 * max(cur_h, nxt_h)
+                and not cur_txt.isdigit()
+                and not nxt_txt.isdigit()
+                and not is_noise_text(cur_txt)
+                and not is_noise_text(nxt_txt)
+            )
+            if can_merge:
+                cur["text"] = f"{cur_txt} {nxt_txt}"
+                cur["score"] = min(float(cur["score"]), float(nxt["score"]))
+                cur["box"] = [
+                    min(cur_box[0], nxt_box[0]),
+                    min(cur_box[1], nxt_box[1]),
+                    max(cur_box[2], nxt_box[2]),
+                    max(cur_box[3], nxt_box[3]),
+                ]
+                cur["box_h"] = max(cur_h, nxt_h)
+                cur["box_w"] = max(cur["box"][2] - cur["box"][0], 1)
+                cur["rel_y"] = (cur.get("rel_y", 0.5) + nxt.get("rel_y", 0.5)) / 2.0
+            else:
+                grouped.append(cur)
+                cur = dict(nxt)
+        grouped.append(cur)
+
+    return grouped + others
+
 
 def get_last_ocr_boxes() -> List[Dict[str, Any]]:
     """Trả về danh sách bounding boxes OCR của lần nhận diện gần nhất."""
@@ -1546,13 +1693,16 @@ def extract_text_and_keywords(
                 print(f"[Warning] Secondary image analysis failed: {e}")
         return [], "", False
 
+    # Gộp các box OCR cùng hàng ngang gần nhau để giữ cụm tiêu đề liền mạch (vd: Space + Station)
+    grouped_items_list = _group_horizontal_boxes(items_list)
+
     # --- 3. GHÉP TOKEN LIỀN KỀ (N-GRAM MERGING) & KHAI THÁC TỌA ĐỘ BOUNDING BOX ---
     # Sinh các ứng viên ghép token (ví dụ: 'HOT' + 'WHEELS' -> 'HOT WHEELS' / 'HOTWHEELS')
     # giúp bắt trọn vẹn thương hiệu ngay cả khi OCR tách thành nhiều bounding boxes rời rạc
     candidate_tokens: List[Dict[str, Any]] = []
 
-    # A. Thêm các token đơn lẻ gốc kèm điểm số hình học
-    for it in items_list:
+    # A. Thêm các token gốc (đã gộp theo dòng ngang) kèm điểm số hình học
+    for it in grouped_items_list:
         conf = it["score"]
         if conf < min_keyword_conf:
             continue
@@ -1758,7 +1908,8 @@ def extract_text_and_keywords(
         add_token(s_name)
 
     for t_text, _, _, _, _ in selected_titles:
-        t_split = split_glued_words(t_text)
+        t_corrected = correct_ocr_spelling(t_text)
+        t_split = split_glued_words(t_corrected)
         for w in t_split.split():
             add_token(w)
 

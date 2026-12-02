@@ -515,41 +515,77 @@ if st.session_state.image_original_bgr is not None:
             font_thick = 2
 
             if ocr_boxes:
-                for item in ocr_boxes:
-                    box = item.get("box", [0, 0, 0, 0])
-                    if len(box) != 4:
-                        continue
-                    x1, y1, x2, y2 = [int(v) for v in box]
+                def _rects_overlap(
+                    r1: tuple[int, int, int, int],
+                    r2: tuple[int, int, int, int],
+                    pad: int = 3,
+                ) -> bool:
+                    return not (
+                        r1[2] + pad <= r2[0]
+                        or r2[2] + pad <= r1[0]
+                        or r1[3] + pad <= r2[1]
+                        or r2[3] + pad <= r1[1]
+                    )
+
+                def _clamp_rect(rx1: int, ry1: int, rw: int, rh: int) -> tuple[int, int, int, int]:
+                    cx1 = max(0, min(rx1, max(0, img_w - rw - 1)))
+                    cy1 = max(0, min(ry1, max(0, img_h - rh - 1)))
+                    return (cx1, cy1, min(img_w - 1, cx1 + rw), min(img_h - 1, cy1 + rh))
+
+                sorted_boxes = sorted(
+                    [it for it in ocr_boxes if len(it.get("box", [])) == 4],
+                    key=lambda it: (int(it["box"][1]), int(it["box"][0])),
+                )
+
+                # Vẽ tất cả khung trước để khung không cắt ngang chữ nhãn
+                label_queue: list[tuple[str, tuple[int, int, int], tuple[int, int, int], int, int, int, int]] = []
+                for item in sorted_boxes:
+                    x1, y1, x2, y2 = [int(v) for v in item["box"]]
                     score = float(item.get("score", 0.0))
-                    txt = str(item.get("text", ""))
+                    txt = str(item.get("text", "")).strip()
                     is_ok = score >= active_thresh
-                    # Màu khung sáng rõ: xanh ngọc cho đạt ngưỡng, vàng cam cho dưới ngưỡng
                     box_color = (80, 220, 100) if is_ok else (0, 195, 255)
                     badge_bg = (20, 95, 45) if is_ok else (15, 85, 165)
 
-                    # Vẽ viền đen mảnh ngoài khung + khung màu bên trong để nổi trên mọi nền
                     cv2.rectangle(boxed_bgr, (x1, y1), (x2, y2), (0, 0, 0), 4)
                     cv2.rectangle(boxed_bgr, (x1, y1), (x2, y2), box_color, 2)
 
-                    label = f"{txt} ({score * 100:.0f}%)"
-                    label_ascii = label.encode("ascii", errors="ignore").decode("ascii").strip()
-                    if not label_ascii:
-                        continue
+                    label_ascii = txt.encode("ascii", errors="ignore").decode("ascii").strip()
+                    if label_ascii:
+                        label_queue.append((label_ascii, box_color, badge_bg, x1, y1, x2, y2))
 
-                    (tw, th), baseline = cv2.getTextSize(label_ascii, font, font_scale, font_thick)
-                    pad_x, pad_y = 6, 4
-                    # Đặt nhãn phía trên khung; nếu sát mép trên thì đẩy xuống dưới cạnh trên
-                    bg_y2 = y1 - 3 if (y1 - th - pad_y * 2 - 4) >= 0 else min(img_h - 1, y1 + th + pad_y * 2 + 4)
-                    bg_y1 = max(0, bg_y2 - th - pad_y * 2)
-                    bg_x1 = max(0, min(x1, img_w - tw - pad_x * 2 - 2))
-                    bg_x2 = min(img_w - 1, bg_x1 + tw + pad_x * 2)
+                placed_rects: list[tuple[int, int, int, int]] = []
+                pad_x, pad_y = 6, 4
+                for label_ascii, box_color, badge_bg, x1, y1, x2, y2 in label_queue:
+                    (tw, th), _ = cv2.getTextSize(label_ascii, font, font_scale, font_thick)
+                    bw = tw + pad_x * 2
+                    bh = th + pad_y * 2
 
-                    # Nền badge đậm + viền màu đồng bộ
+                    # Tạo danh sách vị trí ứng viên theo thứ tự ưu tiên, tránh đè lên nhãn đã đặt
+                    candidates: list[tuple[int, int, int, int]] = [
+                        _clamp_rect(x1, y1 - bh - 3, bw, bh),
+                        _clamp_rect(x1, y2 + 3, bw, bh),
+                        _clamp_rect(x1 + 2, y1 + 2, bw, bh),
+                    ]
+                    step_y = bh + 4
+                    for k in range(1, 8):
+                        candidates.append(_clamp_rect(x1, y1 - bh - 3 - k * step_y, bw, bh))
+                        candidates.append(_clamp_rect(x1, y2 + 3 + k * step_y, bw, bh))
+                        candidates.append(_clamp_rect(x2 + 4, y1 + (k - 1) * step_y, bw, bh))
+
+                    chosen_rect = candidates[0]
+                    for cand in candidates:
+                        if not any(_rects_overlap(cand, pr) for pr in placed_rects):
+                            chosen_rect = cand
+                            break
+
+                    placed_rects.append(chosen_rect)
+                    bg_x1, bg_y1, bg_x2, bg_y2 = chosen_rect
+
                     cv2.rectangle(boxed_bgr, (bg_x1, bg_y1), (bg_x2, bg_y2), badge_bg, -1)
                     cv2.rectangle(boxed_bgr, (bg_x1, bg_y1), (bg_x2, bg_y2), box_color, 1)
 
                     text_org = (bg_x1 + pad_x, bg_y2 - pad_y - 1)
-                    # Viền chữ đen + chữ trắng sáng để đọc cực nét
                     cv2.putText(
                         boxed_bgr, label_ascii, text_org, font, font_scale, (0, 0, 0), font_thick + 2, cv2.LINE_AA
                     )
