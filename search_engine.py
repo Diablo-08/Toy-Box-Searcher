@@ -90,7 +90,12 @@ AUTOMOTIVE_LICENSES = {
     "laferrari", "chiron", "veyron", "senna", "defender", "wrangler", "bronco",
     "aston", "martin", "pagani", "koenigsegg", "alfa", "romeo", "maserati",
     "bentley", "rolls", "royce", "lotus", "jaguar", "land", "rover", "tesla",
-    "ducati", "kawasaki", "yamaha",
+    "ducati", "kawasaki", "yamaha", "harley", "davidson", "datsun",
+}
+
+HEAVY_MACHINERY_LICENSES = {
+    "caterpillar", "cat", "deere", "volvo", "liebherr", "komatsu", "jcb",
+    "mack", "kenworth", "peterbilt", "scania", "claas", "bobcat", "kubota", "hitachi",
 }
 
 POP_CULTURE_LICENSES = {
@@ -102,16 +107,19 @@ POP_CULTURE_LICENSES = {
     "frozen", "elsa", "mickey", "stitch", "mcqueen", "buzz", "lightyear",
     "hogwarts", "minions", "peppa", "bluey", "cocomelon", "ultraman", "godzilla",
     # Game & Anime / Manga
-    "mario", "luigi", "sonic", "minecraft", "roblox", "fortnite",
+    "nintendo", "sega", "capcom", "playstation", "xbox", "warhammer", "amiibo",
+    "mario", "luigi", "zelda", "kirby", "splatoon", "metroid", "sonic",
+    "minecraft", "roblox", "fortnite", "genshin", "honkai", "valorant", "halo",
     "pikachu", "charizard", "mewtwo", "eevee", "gengar", "lucario", "rayquaza",
     "goku", "vegeta", "gohan", "broly", "frieza", "piccolo", "trunks",
     "luffy", "zoro", "sanji", "nami", "chopper", "shanks",
     "naruto", "sasuke", "kakashi", "itachi", "tanjiro", "nezuko", "gojo",
     "evangelion", "miku", "cinnamoroll", "kuromi", "melody", "pompompurin",
-    "pochacco", "zaku", "barbatos", "exia", "sazabi", "unicorn", "aerial",
+    "pochacco", "rilakkuma", "chiikawa", "mofusand",
+    "zaku", "barbatos", "exia", "sazabi", "unicorn", "aerial",
 }
 
-HIGH_VALUE_LICENSES = AUTOMOTIVE_LICENSES | POP_CULTURE_LICENSES
+HIGH_VALUE_LICENSES = AUTOMOTIVE_LICENSES | HEAVY_MACHINERY_LICENSES | POP_CULTURE_LICENSES
 
 def _norm_ocr_brand(t: str) -> str:
     """Chuẩn hóa ký tự số bị nhầm thành chữ trong thương hiệu: 0->O, 1->I, 5->S, 8->B."""
