@@ -73,16 +73,50 @@ st.markdown("""
 st.markdown(
     """
     <style>
+    /* Căn lề đều (Justify) cho nội dung văn bản trong thanh bên trái (Sidebar) */
+    section[data-testid="stSidebar"] .stMarkdown p,
+    section[data-testid="stSidebar"] .stMarkdown li {
+        text-align: justify !important;
+        text-justify: inter-word;
+        line-height: 1.55;
+    }
+
+    /* Tiêu đề chính nổi bật (Hero Header) */
+    .hero-header {
+        background: linear-gradient(135deg, #EFF6FF 0%, #F8FAFC 60%, #ECFEFF 100%);
+        border: 1px solid #DBEAFE;
+        border-left: 6px solid #2563EB;
+        border-radius: 12px;
+        padding: 18px 22px;
+        margin-bottom: 1.25rem;
+        box-shadow: 0 4px 14px rgba(37, 99, 235, 0.08);
+    }
     .main-title {
-        font-size: 2.2rem;
-        font-weight: 700;
-        color: #1E3A8A;
-        margin-bottom: 0.2rem;
+        font-size: 2.65rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1.15;
+        margin-bottom: 0.35rem;
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+    }
+    .main-title-text {
+        background: linear-gradient(90deg, #1E3A8A 0%, #2563EB 55%, #0284C7 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
     }
     .sub-title {
-        font-size: 1.05rem;
-        color: #4B5563;
-        margin-bottom: 1.5rem;
+        font-size: 1.02rem;
+        color: #475569;
+        line-height: 1.5;
+        margin-bottom: 0;
+    }
+    /* Bo góc nhẹ cho hình ảnh & tab gọn đẹp */
+    div[data-testid="stImage"] img {
+        border-radius: 10px;
+        border: 1px solid #E2E8F0;
     }
     .speed-badge {
         display: inline-block;
@@ -263,22 +297,29 @@ with st.sidebar:
     st.markdown(
         """
         **💡 Tối ưu hóa hiệu năng & Độ chính xác:**
-        - **Flash:** Tối ưu hóa tốc độ, thời gian quét chỉ ~0.6s - 1.2s.
-        - **Nhận diện ảnh khó:** Tự động tăng cường phân tích khi ảnh mờ, nghiêng hoặc ánh sáng phức tạp.
-        - **Đa luồng tìm kiếm:** Truy vấn song song khu vực và toàn cầu qua ThreadPoolExecutor.
-        - **Lọc thông minh:** Tự động loại bỏ 100% Wikipedia, chỉ giữ các trang sản phẩm & mua sắm còn hoạt động.
+        - **Mô hình Flash:** Giảm một phần chính xác tối ưu hóa tốc độ, phù hợp cho ảnh đẹp.
+        - **Nhận diện ảnh khó:** Tự động tăng cường phân tích khi ảnh mờ, nghiêng hoặc ánh sáng phức tạp, hoạt động tốt ở mô hình Standard.
+        - **Đa luồng tìm kiếm:** Truy vấn song song khu vực và toàn cầu bằng cách thực thi đa luồng các tác vụ.
+        - **Lọc thông minh:** Tự động loại bỏ trang rác, chỉ giữ các trang sản phẩm & mua sắm còn hoạt động.
         """
     )
 
 # ==============================================================================
 # PHẦN HEADER
 # ==============================================================================
-st.markdown('<div class="main-title">🧸 Toy Box Searcher</div>', unsafe_allow_html=True)
 st.markdown(
-    '<div class="sub-title">'
-    "Hệ thống thông minh nhận diện chữ trên bao bì đồ chơi (PaddleOCR 3.x), "
-    "trích xuất thương hiệu & mã SKU, và tra cứu sản phẩm theo khu vực địa lý."
-    "</div>",
+    """
+    <div class="hero-header">
+        <div class="main-title">
+            <span>🧸</span>
+            <span class="main-title-text">Toy Box Searcher</span>
+        </div>
+        <div class="sub-title">
+            Hệ thống thông minh nhận diện chữ trên bao bì đồ chơi (PaddleOCR 3.x),
+            trích xuất thương hiệu &amp; mã SKU, và tra cứu sản phẩm theo khu vực địa lý.
+        </div>
+    </div>
+    """,
     unsafe_allow_html=True,
 )
 
@@ -464,10 +505,15 @@ if st.session_state.image_original_bgr is not None:
 
         with tab_boxes:
             boxed_bgr = st.session_state.image_original_bgr.copy()
+            img_h, img_w = boxed_bgr.shape[:2]
             ocr_boxes = st.session_state.get("ocr_boxes", [])
             active_thresh = (
                 0.85 if st.session_state.ocr_model_type == "mobile" else 0.95
             )
+            font = cv2.FONT_HERSHEY_SIMPLEX
+            font_scale = max(0.65, min(0.95, img_w / 1050.0))
+            font_thick = 2
+
             if ocr_boxes:
                 for item in ocr_boxes:
                     box = item.get("box", [0, 0, 0, 0])
@@ -477,20 +523,38 @@ if st.session_state.image_original_bgr is not None:
                     score = float(item.get("score", 0.0))
                     txt = str(item.get("text", ""))
                     is_ok = score >= active_thresh
-                    color = (16, 185, 129) if is_ok else (0, 165, 255)  # BGR: xanh lá / cam
-                    cv2.rectangle(boxed_bgr, (x1, y1), (x2, y2), color, 2)
+                    # Màu khung sáng rõ: xanh ngọc cho đạt ngưỡng, vàng cam cho dưới ngưỡng
+                    box_color = (80, 220, 100) if is_ok else (0, 195, 255)
+                    badge_bg = (20, 95, 45) if is_ok else (15, 85, 165)
+
+                    # Vẽ viền đen mảnh ngoài khung + khung màu bên trong để nổi trên mọi nền
+                    cv2.rectangle(boxed_bgr, (x1, y1), (x2, y2), (0, 0, 0), 4)
+                    cv2.rectangle(boxed_bgr, (x1, y1), (x2, y2), box_color, 2)
+
                     label = f"{txt} ({score * 100:.0f}%)"
-                    label_ascii = label.encode("ascii", errors="ignore").decode("ascii")
-                    text_y = max(y1 - 6, 14)
+                    label_ascii = label.encode("ascii", errors="ignore").decode("ascii").strip()
+                    if not label_ascii:
+                        continue
+
+                    (tw, th), baseline = cv2.getTextSize(label_ascii, font, font_scale, font_thick)
+                    pad_x, pad_y = 6, 4
+                    # Đặt nhãn phía trên khung; nếu sát mép trên thì đẩy xuống dưới cạnh trên
+                    bg_y2 = y1 - 3 if (y1 - th - pad_y * 2 - 4) >= 0 else min(img_h - 1, y1 + th + pad_y * 2 + 4)
+                    bg_y1 = max(0, bg_y2 - th - pad_y * 2)
+                    bg_x1 = max(0, min(x1, img_w - tw - pad_x * 2 - 2))
+                    bg_x2 = min(img_w - 1, bg_x1 + tw + pad_x * 2)
+
+                    # Nền badge đậm + viền màu đồng bộ
+                    cv2.rectangle(boxed_bgr, (bg_x1, bg_y1), (bg_x2, bg_y2), badge_bg, -1)
+                    cv2.rectangle(boxed_bgr, (bg_x1, bg_y1), (bg_x2, bg_y2), box_color, 1)
+
+                    text_org = (bg_x1 + pad_x, bg_y2 - pad_y - 1)
+                    # Viền chữ đen + chữ trắng sáng để đọc cực nét
                     cv2.putText(
-                        boxed_bgr,
-                        label_ascii,
-                        (x1, text_y),
-                        cv2.FONT_HERSHEY_SIMPLEX,
-                        0.45,
-                        color,
-                        1,
-                        cv2.LINE_AA,
+                        boxed_bgr, label_ascii, text_org, font, font_scale, (0, 0, 0), font_thick + 2, cv2.LINE_AA
+                    )
+                    cv2.putText(
+                        boxed_bgr, label_ascii, text_org, font, font_scale, (255, 255, 255), font_thick, cv2.LINE_AA
                     )
             rgb_boxed = cv2.cvtColor(boxed_bgr, cv2.COLOR_BGR2RGB)
             st.image(
