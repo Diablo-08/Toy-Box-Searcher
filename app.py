@@ -18,7 +18,7 @@ import streamlit as st
 
 # Import các module chức năng tự xây dựng
 from preprocessing import normalize_image, preprocess_image
-from ocr_extractor import extract_text_and_keywords
+from ocr_extractor import extract_text_and_keywords, get_last_ocr_boxes
 from search_engine import search_toy_info, extract_domain, get_last_search_error
 
 # ==============================================================================
@@ -30,17 +30,23 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
-import streamlit as st
 
 st.markdown("""
     <style>
-        /* Giữ nút mở Sidebar hoạt động nhưng ẩn triệt để các nút Fork, GitHub, Deploy và menu 3 chấm */
+        /* Giữ nút mở Sidebar bên trái hoạt động, chỉ ẩn các nút Fork, GitHub, Deploy và menu 3 chấm */
         header[data-testid="stHeader"] {
             background: transparent !important;
         }
-        header[data-testid="stHeader"] div[data-testid="stToolbar"] {
+        header[data-testid="stHeader"] div[data-testid="stToolbarActions"],
+        header[data-testid="stHeader"] div[data-testid="stAppDeployButton"],
+        header[data-testid="stHeader"] span[data-testid="stMainMenu"],
+        header[data-testid="stHeader"] div[data-testid="stMainMenu"] {
             display: none !important;
             visibility: hidden !important;
+        }
+        header[data-testid="stHeader"] button[data-testid="stExpandSidebarButton"] {
+            visibility: visible !important;
+            pointer-events: auto !important;
         }
         header[data-testid="stHeader"] div[data-testid="stDecoration"] {
             display: none !important;
@@ -158,6 +164,7 @@ def reset_app_data() -> None:
     st.session_state.image_original_bgr = None
     st.session_state.image_enhanced_bgr = None
     st.session_state.raw_texts = []
+    st.session_state.ocr_boxes = []
     st.session_state.final_keyword = ""
     st.session_state.search_results = []
     st.session_state.search_error = None
@@ -176,6 +183,9 @@ def init_session_state() -> None:
         st.session_state.image_enhanced_bgr = None
     if "raw_texts" not in st.session_state:
         st.session_state.raw_texts = []
+    st.session_state.ocr_boxes = []
+    if "ocr_boxes" not in st.session_state:
+        st.session_state.ocr_boxes = []
     if "final_keyword" not in st.session_state:
         st.session_state.final_keyword = ""
     if "search_results" not in st.session_state:
@@ -208,6 +218,39 @@ OCR_MODEL_LABELS = {
     "medium": "🎯 Standard (Chính xác cao)",
 }
 
+OCR_PIPELINE_STEPS = [
+    "Bước 1/4: Chuẩn hóa kích thước tối ưu & sửa góc xoay",
+    "Bước 2/4: Cân bằng tương phản cục bộ CLAHE & khử nhiễu",
+    "Bước 3/4: Nhận diện chữ (OCR) & bóc tách từ khóa",
+    "Bước 4/4: Tra cứu thông tin sản phẩm trên Internet",
+]
+
+SEARCH_PIPELINE_STEPS = [
+    "Bước 1/2: Chuẩn hóa từ khóa & kết nối máy chủ tra cứu",
+    "Bước 2/2: Trích xuất & lọc liên kết sản phẩm",
+]
+
+
+def render_execution_steps(
+    placeholder,
+    steps: list[str],
+    current_step: int,
+    progress_pct: int,
+    status_text: str,
+) -> None:
+    """Hiển thị thanh tiến trình và danh sách từng bước thực hiện theo thời gian thực."""
+    with placeholder.container():
+        st.progress(progress_pct, text=status_text)
+        lines = []
+        for idx, step_title in enumerate(steps):
+            if idx < current_step:
+                lines.append(f"- ✅ {step_title}")
+            elif idx == current_step:
+                lines.append(f"- ⏳ **{step_title}** — *{status_text}*")
+            else:
+                lines.append(f"- ⬜ {step_title}")
+        st.markdown("\n".join(lines))
+
 # ==============================================================================
 # THANH BÊN (SIDEBAR) CẤU HÌNH & TĂNG TỐC HỆ THỐNG
 # ==============================================================================
@@ -219,11 +262,11 @@ with st.sidebar:
     st.markdown("---")
     st.markdown(
         """
-        **💡 Tối ưu hóa hiệu năng CPU & Hybrid AI:**
+        **💡 Tối ưu hóa hiệu năng & Độ chính xác:**
         - **Flash:** Tối ưu hóa tốc độ, thời gian quét chỉ ~0.6s - 1.2s.
-        - **Hybrid AI Fallback:** Tự động kích hoạt Gemini Flash khi ảnh khó/mờ để tối ưu kết quả và tiết kiệm quota.
+        - **Nhận diện ảnh khó:** Tự động tăng cường phân tích khi ảnh mờ, nghiêng hoặc ánh sáng phức tạp.
         - **Đa luồng tìm kiếm:** Truy vấn song song khu vực và toàn cầu qua ThreadPoolExecutor.
-        - **Lọc thông minh:** Tự động loại bỏ 100% Wikipedia, chỉ giữ các trang sản phẩm & mua sắm.
+        - **Lọc thông minh:** Tự động loại bỏ 100% Wikipedia, chỉ giữ các trang sản phẩm & mua sắm còn hoạt động.
         """
     )
 
@@ -284,6 +327,7 @@ if uploaded_file is not None:
         st.session_state.image_original_bgr = None
         st.session_state.image_enhanced_bgr = None
         st.session_state.raw_texts = []
+        st.session_state.ocr_boxes = []
         st.session_state.final_keyword = ""
         st.session_state.search_results = []
         st.session_state.search_error = None
@@ -291,8 +335,12 @@ if uploaded_file is not None:
 
         try:
             start_time = time.time()
-            progress_placeholder.progress(
-                15, text="🖼️ Bước 1/4: Đang chuẩn hóa kích thước tối ưu & sửa góc xoay..."
+            render_execution_steps(
+                progress_placeholder,
+                OCR_PIPELINE_STEPS,
+                current_step=0,
+                progress_pct=15,
+                status_text="🖼️ Đang chuẩn hóa kích thước tối ưu & sửa góc xoay...",
             )
 
             # 1. Đọc ảnh từ Streamlit UploadedFile vào PIL
@@ -301,8 +349,12 @@ if uploaded_file is not None:
             # 2. Tiền xử lý: Chuẩn hóa kích thước thông minh (max 960px) & sửa góc xoay
             image_orig_bgr = normalize_image(image_pil)
 
-            progress_placeholder.progress(
-                35, text="✨ Bước 2/4: Đang cân bằng tương phản cục bộ CLAHE & khử nhiễu..."
+            render_execution_steps(
+                progress_placeholder,
+                OCR_PIPELINE_STEPS,
+                current_step=1,
+                progress_pct=35,
+                status_text="✨ Đang cân bằng tương phản cục bộ CLAHE & khử nhiễu...",
             )
 
             # 3. Tiền xử lý: Tăng cường tương phản cục bộ CLAHE & làm nét nhẹ
@@ -310,7 +362,13 @@ if uploaded_file is not None:
 
             # 4. Trích xuất chữ OCR & từ khóa tìm kiếm (kèm callback cập nhật tiến độ)
             def update_ocr_progress(pct: int, msg: str) -> None:
-                progress_placeholder.progress(pct, text=msg)
+                render_execution_steps(
+                    progress_placeholder,
+                    OCR_PIPELINE_STEPS,
+                    current_step=2,
+                    progress_pct=pct,
+                    status_text=msg,
+                )
 
             # Xác định ngưỡng độ tin cậy: Flash lấy trên 85% (0.85), Standard lấy trên 95% (0.95)
             active_conf_thresh = (
@@ -332,6 +390,7 @@ if uploaded_file is not None:
             st.session_state.image_original_bgr = image_orig_bgr
             st.session_state.image_enhanced_bgr = image_enh_bgr
             st.session_state.raw_texts = raw_texts
+            st.session_state.ocr_boxes = get_last_ocr_boxes()
             st.session_state.final_keyword = final_keyword
             st.session_state.used_gemini_fallback = used_gemini
             # ĐỒNG BỘ TRỰC TIẾP VÀO KEY CỦA WIDGET để ô tìm kiếm tự động đổi sang từ khóa mới
@@ -341,8 +400,12 @@ if uploaded_file is not None:
 
             # 6. Tự động tìm kiếm nếu đã trích xuất được từ khóa hợp lệ
             if final_keyword:
-                progress_placeholder.progress(
-                    95, text=f"🌐 Đang tra cứu '{final_keyword}' trên Internet..."
+                render_execution_steps(
+                    progress_placeholder,
+                    OCR_PIPELINE_STEPS,
+                    current_step=3,
+                    progress_pct=95,
+                    status_text=f"🌐 Đang tra cứu '{final_keyword}' trên Internet...",
                 )
                 st.session_state.search_results = search_toy_info(
                     final_keyword,
@@ -372,9 +435,9 @@ if st.session_state.image_original_bgr is not None:
     with col_left:
         st.subheader("🖼️ Hình ảnh phân tích")
 
-        # Sử dụng st.tabs để người dùng so sánh ảnh gốc và ảnh sau khi tăng cường CLAHE
-        tab_original, tab_enhanced = st.tabs(
-            ["Ảnh gốc chuẩn hóa", "Ảnh tăng cường"]
+        # Sử dụng st.tabs để người dùng so sánh ảnh gốc, ảnh tăng cường và ảnh khoanh vùng chữ OCR
+        tab_original, tab_enhanced, tab_boxes = st.tabs(
+            ["Ảnh gốc chuẩn hóa", "Ảnh tăng cường", "Khoanh vùng chữ OCR"]
         )
 
         with tab_original:
@@ -396,6 +459,43 @@ if st.session_state.image_original_bgr is not None:
             st.image(
                 rgb_enh,
                 caption="Ảnh tăng cường đã khử nhiễu",
+                use_container_width=True,
+            )
+
+        with tab_boxes:
+            boxed_bgr = st.session_state.image_original_bgr.copy()
+            ocr_boxes = st.session_state.get("ocr_boxes", [])
+            active_thresh = (
+                0.85 if st.session_state.ocr_model_type == "mobile" else 0.95
+            )
+            if ocr_boxes:
+                for item in ocr_boxes:
+                    box = item.get("box", [0, 0, 0, 0])
+                    if len(box) != 4:
+                        continue
+                    x1, y1, x2, y2 = [int(v) for v in box]
+                    score = float(item.get("score", 0.0))
+                    txt = str(item.get("text", ""))
+                    is_ok = score >= active_thresh
+                    color = (16, 185, 129) if is_ok else (0, 165, 255)  # BGR: xanh lá / cam
+                    cv2.rectangle(boxed_bgr, (x1, y1), (x2, y2), color, 2)
+                    label = f"{txt} ({score * 100:.0f}%)"
+                    label_ascii = label.encode("ascii", errors="ignore").decode("ascii")
+                    text_y = max(y1 - 6, 14)
+                    cv2.putText(
+                        boxed_bgr,
+                        label_ascii,
+                        (x1, text_y),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.45,
+                        color,
+                        1,
+                        cv2.LINE_AA,
+                    )
+            rgb_boxed = cv2.cvtColor(boxed_bgr, cv2.COLOR_BGR2RGB)
+            st.image(
+                rgb_boxed,
+                caption=f"Vị trí các vùng chữ đã quét ({len(ocr_boxes)} vùng) — Xanh: đạt ngưỡng | Cam: dưới ngưỡng",
                 use_container_width=True,
             )
 
@@ -426,23 +526,14 @@ if st.session_state.image_original_bgr is not None:
             )
         else:
             time_str = f"{st.session_state.ocr_time_seconds:.2f}s"
-            if st.session_state.get("used_gemini_fallback", False):
-                mode_tag = "Hybrid 🤖 (OCR + Gemini Flash)"
-                badge_text = f"⚡ Thời gian xử lý: {time_str} ({mode_tag}) | Đã bổ trợ từ khóa AI"
-            else:
-                mode_tag = "Flash ⚡" if st.session_state.ocr_model_type == "mobile" else "Standard 🎯"
-                badge_text = f"⚡ Thời gian quét: {time_str} ({mode_tag}) | Trích xuất từ khóa đạt độ tin cậy > {conf_label}"
+            mode_tag = "Flash ⚡" if st.session_state.ocr_model_type == "mobile" else "Standard 🎯"
+            badge_text = f"⚡ Thời gian quét: {time_str} ({mode_tag}) | Trích xuất từ khóa đạt độ tin cậy > {conf_label}"
 
             st.markdown(
                 f'<div class="speed-badge">{badge_text}</div>',
                 unsafe_allow_html=True,
             )
-
-            # Cho user biết Gemini có được dùng không (theo chuẩn Bước 5)
-            if st.session_state.get("used_gemini_fallback", False):
-                st.caption("🤖 Gemini Flash đã hỗ trợ phân tích ảnh khó")
-            else:
-                st.caption("⚡ Phân tích nhanh bằng OCR")
+            st.caption("⚡ Phân tích nhận diện hình ảnh hoàn tất")
 
         # Ô nhập từ khóa: Gắn trực tiếp với key='keyword_box' để tự động cập nhật khi đổi ảnh
         keyword_input = st.text_input(
@@ -490,12 +581,20 @@ if st.session_state.image_original_bgr is not None:
                     st.session_state.keyword_box = current_kw
 
                 try:
-                    search_progress_placeholder.progress(
-                        30, text=f"🌐 Đang kết nối máy chủ tra cứu '{current_kw}'..."
+                    render_execution_steps(
+                        search_progress_placeholder,
+                        SEARCH_PIPELINE_STEPS,
+                        current_step=0,
+                        progress_pct=30,
+                        status_text=f"🌐 Đang kết nối máy chủ tra cứu '{current_kw}'...",
                     )
                     time.sleep(0.04)
-                    search_progress_placeholder.progress(
-                        70, text="🔍 Đang trích xuất liên kết..."
+                    render_execution_steps(
+                        search_progress_placeholder,
+                        SEARCH_PIPELINE_STEPS,
+                        current_step=1,
+                        progress_pct=70,
+                        status_text="🔍 Đang trích xuất liên kết...",
                     )
                     # Gọi hàm tìm kiếm từ search_engine theo khu vực đã chọn
                     st.session_state.search_results = search_toy_info(

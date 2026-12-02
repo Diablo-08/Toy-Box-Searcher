@@ -13,6 +13,7 @@ import re
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Dict, Optional
+import requests
 import streamlit as st
 
 # ==============================================================================
@@ -217,15 +218,27 @@ def extract_smart_query(raw_keyword: str, max_words: int = 4, region: str = "vn-
         t_norm = _norm_ocr_brand(t) if has_alpha else t
         tl_norm = t_norm.lower()
 
-        # 0. Lọc bỏ các từ rác / từ dừng pháp lý bao bì
+        # 0. Lọc bỏ các từ rác / từ dừng pháp lý bao bì / số bắt đầu bằng 0 (0931, 029) / chữ cắt xén dính số (DEAS864)
         if tl in {
             "otte", "lotte", "lottema", "lottem", "mar", "marc", "marque", "marca",
             "asst", "asstd", "batch", "lote", "pat", "patent", "patente", "deposee",
             "registrada", "diecast", "die-cast", "metal", "cast", "pcs", "pieces",
             "ages", "warning", "choking", "parts", "hazard"
-        }:
+        } or re.match(r"^0\d+$", t):
             scored_tokens.append((t, 0))
             continue
+
+        m_glued = re.match(r"^([A-Za-z]{3,})(\d{2,})$", t)
+        if m_glued:
+            alpha_l = m_glued.group(1).lower()
+            if any(
+                alpha_l in kw
+                for kp in (known_brands_set | known_lines_set)
+                for kw in kp.split()
+                if len(kw) >= 4
+            ):
+                scored_tokens.append((t, 0))
+                continue
 
         # 1. Tên thương hiệu đồ chơi hoặc hãng xe / IP bản quyền nổi tiếng (ưu tiên cao nhất - 35đ)
         if (
@@ -239,8 +252,8 @@ def extract_smart_query(raw_keyword: str, max_words: int = 4, region: str = "vn-
             actual_word = t_norm if (tl_norm in HIGH_VALUE_LICENSES or tl_norm in known_brands_set) else t
             scored_tokens.append((actual_word, 35))
             has_brand = True
-        # 2. Mã sản phẩm / Số hiệu hộp đồ chơi (ví dụ: 60337, 42151, HW123, RX-78)
-        elif re.match(r"^\d{3,6}$", t) or re.match(r"^[A-Za-z]{1,4}\d{2,6}$", t):
+        # 2. Mã sản phẩm / Số hiệu hộp đồ chơi (không bắt đầu bằng 0; 1-3 chữ + 2-5 số như HW123, RX-78)
+        elif re.match(r"^[1-9]\d{2,5}$", t) or re.match(r"^[A-Za-z]{1,3}\d{2,5}[A-Za-z0-9]?$", t):
             scored_tokens.append((t, 30))
         # 3. Dòng sản phẩm / Series nổi tiếng (Technic, Monster Trucks, etc.)
         elif tl in known_lines_set:
@@ -290,13 +303,84 @@ def extract_smart_query(raw_keyword: str, max_words: int = 4, region: str = "vn-
     return result_query.strip()
 
 
+_HTTP_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+}
+
+_SOFT_404_MARKERS = (
+    "404 not found",
+    "page not found",
+    "410 gone",
+    "this page isn't available",
+    "page has expired",
+    "sản phẩm không tồn tại",
+    "không tìm thấy trang",
+    "trang bạn tìm kiếm không tồn tại",
+)
+
+
+def _is_url_alive(url: str, timeout: float = 3.0) -> bool:
+    """
+    Kiểm tra nhanh URL còn hoạt động hay bị lỗi 404 / 410 / hết hạn / không truy cập được.
+    - Trả về False nếu status 404, 410, 451, >= 500, redirect về trang /404, hoặc lỗi kết nối/hết hạn.
+    - Giữ lại 403/429 (chống bot của sàn TMĐT) vì liên kết vẫn hoạt động trên trình duyệt người dùng.
+    """
+    if not url or not url.startswith(("http://", "https://")):
+        return False
+
+    try:
+        resp = requests.head(
+            url, headers=_HTTP_HEADERS, timeout=timeout, allow_redirects=True
+        )
+        if resp.status_code in {405, 501, 400, 403}:
+            resp = requests.get(
+                url,
+                headers=_HTTP_HEADERS,
+                timeout=timeout,
+                allow_redirects=True,
+                stream=True,
+            )
+
+        status = resp.status_code
+        final_url = (resp.url or url).lower()
+
+        if status in {404, 410, 451} or status >= 500:
+            resp.close()
+            return False
+
+        parsed_path = urllib.parse.urlparse(final_url).path.lower()
+        if any(seg in parsed_path for seg in ("/404", "/not-found", "/page-not-found")):
+            resp.close()
+            return False
+
+        # Kiểm tra soft-404 ở phần đầu HTML nếu là GET trả về 200
+        if status == 200 and resp.request.method == "GET":
+            try:
+                chunk = next(resp.iter_content(chunk_size=4096, decode_unicode=False), b"")
+                snippet = chunk.decode("utf-8", errors="ignore").lower()
+                if any(marker in snippet for marker in _SOFT_404_MARKERS):
+                    resp.close()
+                    return False
+            except Exception:
+                pass
+
+        resp.close()
+        return True
+    except requests.RequestException:
+        return False
+
+
 def _execute_ddgs_query(query: str, region: str, max_results: int) -> List[Dict[str, str]]:
     """
     Thực thi truy vấn trên DDGS và trả về danh sách kết quả sản phẩm thương mại.
-    BẮT BUỘC: LỌC BỎ 100% CÁC TRANG WIKIPEDIA, FANDOM, TỪ ĐIỂN VÀ THÔNG TIN NGOÀI LỀ.
+    BẮT BUỘC: LỌC BỎ 100% CÁC TRANG WIKIPEDIA, FANDOM, TỪ ĐIỂN, TRANG NGOÀI LỀ VÀ LINK LỖI 404/HẾT HẠN.
     """
-    results: List[Dict[str, str]] = []
-    fetch_limit = max_results + 6
+    candidates: List[Dict[str, str]] = []
+    fetch_limit = max_results * 2 + 4
 
     try:
         with DDGS(timeout=6) as ddgs:
@@ -314,17 +398,23 @@ def _execute_ddgs_query(query: str, region: str, max_results: int) -> List[Dict[
                         continue
 
                     if href and title:
-                        results.append({
+                        candidates.append({
                             "title": str(title).strip(),
                             "href": str(href).strip(),
                             "body": str(body).strip(),
                         })
-                        if len(results) >= max_results:
-                            break
     except Exception:
         pass
 
-    return results
+    if not candidates:
+        return []
+
+    # Kiểm tra song song tình trạng sống (không 404 / hết hạn) của các liên kết
+    with ThreadPoolExecutor(max_workers=min(6, len(candidates))) as executor:
+        alive_flags = list(executor.map(lambda c: _is_url_alive(c["href"]), candidates))
+
+    results = [c for c, alive in zip(candidates, alive_flags) if alive]
+    return results[:max_results]
 
 
 @st.cache_data(ttl=3600, show_spinner=False)

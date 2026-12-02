@@ -1026,6 +1026,10 @@ def is_noise_text(text: str) -> bool:
     if 2 <= len(compact_letters) <= 4 and not re.search(r"[aeiouy]", compact_letters):
         return True
 
+    # Chuỗi số đứng riêng bắt đầu bằng 0 (như 029, 0931) thường là mã lô/mã vạch/nhiễu OCR
+    if re.match(r"^0\d+$", lower_ascii):
+        return True
+
     # Các mẫu cảnh báo độ tuổi đứng riêng: "3+", "4-99", "ages 6+", "age 8 and up"
     if re.search(r"^(?:ages?|for\s+ages|tuoi|age)?\s*\d{1,2}(?:\+|[-–]\s*\d{1,2})?\s*(?:ages?|ans|tuoi)?$", lower_ascii):
         return True
@@ -1288,9 +1292,9 @@ def extract_sku_or_model(text: str, brand: Optional[str] = None) -> List[str]:
     # --- 3. REGEX CHUYÊN BIỆT THEO THƯƠNG HIỆU ---
     brand_upper = (brand or "").upper()
 
-    # A. LEGO SKU: 4 đến 6 chữ số
+    # A. LEGO SKU: 4 đến 6 chữ số (không bắt đầu bằng số 0 để tránh mã lô/mã vạch như 0931)
     if "LEGO" in brand_upper:
-        for m in re.finditer(r"\b\d{4,6}\b", text_clean):
+        for m in re.finditer(r"\b[1-9]\d{3,5}\b", text_clean):
             num_val = m.group().strip()
             if num_val not in ignored_numbers and num_val not in seen:
                 seen.add(num_val)
@@ -1324,17 +1328,17 @@ def extract_sku_or_model(text: str, brand: Optional[str] = None) -> List[str]:
                 seen.add(val)
                 matches.append(val)
 
-    # Mã dính liền chữ trước số sau (HW123, CT01)
-    joined_sku_pattern = r"\b[A-Za-z]{1,4}[0-9]{2,6}[A-Za-z0-9]?\b"
+    # Mã dính liền chữ trước số sau (1-3 chữ cái + 2-5 số như HW123, CT01; tránh bắt nhầm chữ cắt xén + số mảnh ghép như DEAS864)
+    joined_sku_pattern = r"\b[A-Za-z]{1,3}[0-9]{2,5}[A-Za-z0-9]?\b"
     for m in re.finditer(joined_sku_pattern, text_clean):
         val = m.group().strip().upper()
         if val not in seen and val not in ignored_numbers:
             seen.add(val)
             matches.append(val)
 
-    # Dãy số 4-6 chữ số (nếu chưa có hãng hoặc hãng khác)
+    # Dãy số 4-6 chữ số (không bắt đầu bằng 0, nếu chưa có hãng hoặc hãng khác)
     if not matches:
-        for m in re.finditer(r"\b\d{4,6}\b", text_clean):
+        for m in re.finditer(r"\b[1-9]\d{3,5}\b", text_clean):
             val = m.group().strip()
             if val not in ignored_numbers and val not in seen:
                 if not any(val in s for s in seen):
@@ -1342,6 +1346,14 @@ def extract_sku_or_model(text: str, brand: Optional[str] = None) -> List[str]:
                     matches.append(val)
 
     return matches
+
+
+_LAST_OCR_BOXES: List[Dict[str, Any]] = []
+
+
+def get_last_ocr_boxes() -> List[Dict[str, Any]]:
+    """Trả về danh sách bounding boxes OCR của lần nhận diện gần nhất."""
+    return list(_LAST_OCR_BOXES)
 
 
 def extract_text_and_keywords(
@@ -1433,6 +1445,17 @@ def extract_text_and_keywords(
 
     items_list: List[Dict[str, Any]] = list(merged_items.values())
 
+    global _LAST_OCR_BOXES
+    _LAST_OCR_BOXES = [
+        {
+            "text": it["text"],
+            "score": float(it["score"]),
+            "box": list(it.get("box", [0, 0, 0, 0])),
+        }
+        for it in items_list
+        if it.get("box") and len(it["box"]) == 4 and any(it["box"])
+    ]
+
     # Tính toán chiều cao chữ lớn nhất trong toàn bộ ảnh (để so sánh kích thước font chữ tương đối)
     max_box_h = max([it.get("box_h", 1) for it in items_list], default=1)
 
@@ -1510,17 +1533,17 @@ def extract_text_and_keywords(
     if not items_list:
         if enable_gemini_fallback:
             if progress_callback:
-                progress_callback(90, "🤖 PaddleOCR không phát hiện chữ, đang chuyển sang Gemini Flash...")
+                progress_callback(90, "🔍 Đang phân tích sâu hình ảnh để trích xuất chi tiết...")
             try:
                 gemini_keywords = extract_keywords_gemini(image_original)
                 if gemini_keywords:
                     for g_kw in gemini_keywords:
-                        raw_texts.append((f"[Gemini] {g_kw}", 0.95))
+                        raw_texts.append((g_kw, 0.95))
                         add_token(g_kw)
                     final_keyword = assemble_final_keyword()
                     return raw_texts, final_keyword, True
             except Exception as e:
-                st.warning(f"Gemini fallback thất bại: {e}")
+                print(f"[Warning] Secondary image analysis failed: {e}")
         return [], "", False
 
     # --- 3. GHÉP TOKEN LIỀN KỀ (N-GRAM MERGING) & KHAI THÁC TỌA ĐỘ BOUNDING BOX ---
@@ -1622,12 +1645,25 @@ def extract_text_and_keywords(
     detected_brands: List[Tuple[str, float]] = []
     detected_lines: List[Tuple[str, float]] = []
     detected_skus: List[Tuple[str, float]] = []
-    detected_caps: List[Tuple[str, float]] = []
-    detected_others: List[Tuple[str, float]] = []
+    # Lưu (text, score, x1, y_center, box_h) để giữ thứ tự đọc tự nhiên (trên->dưới, trái->phải)
+    title_candidates: List[Tuple[str, float, int, float, int]] = []
 
     seen_brands: Set[str] = set()
     seen_lines: Set[str] = set()
     seen_skus: Set[str] = set()
+
+    def _is_clipped_word_plus_num(tok: str) -> bool:
+        """Kiểm tra token dính chữ cắt xén + số (vd: DEAS864 từ IDEAS + 864 pcs)."""
+        m = re.match(r"^([A-Za-z]{3,})(\d{2,})$", tok.strip())
+        if not m:
+            return False
+        alpha_part = m.group(1).lower()
+        known_pool = {b.lower() for b in KNOWN_BRANDS} | {l.lower() for l in KNOWN_PRODUCT_LINES}
+        for kp in known_pool:
+            for kw in kp.split():
+                if len(kw) >= 4 and (alpha_part in kw or Levenshtein.distance(alpha_part, kw) <= 1):
+                    return True
+        return False
 
     # --- BƯỚC 4A: QUÉT TÌM THƯƠNG HIỆU TRƯỚC ---
     primary_brand: Optional[str] = None
@@ -1659,7 +1695,7 @@ def extract_text_and_keywords(
         # B. Trích xuất SKU (áp dụng Regex theo thương hiệu & loại trừ ngữ cảnh pcs/age)
         skus = extract_sku_or_model(text_clean, brand=primary_brand)
         for s in skus:
-            if s not in seen_skus:
+            if s not in seen_skus and not _is_clipped_word_plus_num(s):
                 sku_score = 85.0 + (conf * 10.0) + geo_boost
                 detected_skus.append((s, sku_score))
                 seen_skus.add(s)
@@ -1671,51 +1707,59 @@ def extract_text_and_keywords(
             detected_lines.append((line_match, line_score))
             seen_lines.add(line_match)
 
-        # D. Nhận diện cụm từ in hoa nổi bật (chỉ xét các token gốc, không xét token ghép)
+        # D. Nhận diện cụm từ tiêu đề sản phẩm (chỉ xét các token gốc, không xét token ghép)
         if not is_merged:
             # Nếu dòng text chứa các từ chỉ quy cách (pcs, pieces, ages) hoặc đã trích xuất SKU từ dòng này,
             # bỏ qua các từ số/chữ vụn còn lại để tránh lọt số mảnh ghép hay độ tuổi vào từ khóa
             has_spec_words = any(w in text_clean.lower() for w in ["pcs", "pieces", "teil", "pièces", "ages", "age", "tuổi"])
-            if not skus and not has_spec_words:
+            if not skus and not has_spec_words and not _is_clipped_word_plus_num(text_clean):
+                # Bỏ qua số thuần túy không phải SKU (như 029, 864...)
+                if text_clean.isdigit():
+                    continue
+                box = cand.get("box", [0, 0, 0, 0])
+                x1 = int(box[0]) if len(box) == 4 else 0
+                y_center = (box[1] + box[3]) / 2.0 if len(box) == 4 else 0.0
+                box_h = int(cand.get("box_h", 20))
+
                 words = text_clean.split()
                 if 1 <= len(words) <= 4 and text_clean.isupper() and len(text_clean) >= 3:
                     if text_clean.upper() not in seen_skus and text_clean.title() not in seen_lines and text_clean.title() not in seen_brands:
-                        # Thưởng điểm cho từ có độ dài hợp lý (tên sản phẩm thật thường dài >= 5 ký tự)
-                        # Từ quá ngắn (3-4 ký tự) không rõ nguồn gốc sẽ bị giảm điểm để tránh đè tên sản phẩm
                         length_factor = min(len(text_clean), 15) * 1.5 if len(text_clean) >= 5 else -10.0
                         cap_score = 65.0 + length_factor + (conf * 10.0) + geo_boost
-                        detected_caps.append((text_clean, cap_score))
+                        title_candidates.append((text_clean, cap_score, x1, y_center, box_h))
                 else:
                     if len(text_clean) >= 3 and not is_noise_text(text_clean):
-                        other_score = 40.0 * conf + geo_boost
-                        detected_others.append((text_clean, other_score))
+                        other_score = 45.0 * conf + geo_boost
+                        title_candidates.append((text_clean, other_score, x1, y_center, box_h))
 
-    # Sắp xếp các danh mục theo điểm số giảm dần (đã tích hợp Geometry Boost)
+    # Sắp xếp SKU và dòng sản phẩm theo điểm số giảm dần
     detected_skus.sort(key=lambda x: x[1], reverse=True)
     detected_lines.sort(key=lambda x: x[1], reverse=True)
-    detected_caps.sort(key=lambda x: x[1], reverse=True)
-    detected_others.sort(key=lambda x: x[1], reverse=True)
 
-    # 5. Ghép final_keyword theo thứ tự ưu tiên: Thương hiệu -> SKU -> Dòng sản phẩm -> Cụm in hoa -> Từ khác
+    # Chọn các cụm tiêu đề điểm cao nhất, sau đó khôi phục thứ tự đọc tự nhiên (trên -> dưới, trái -> phải)
+    title_candidates.sort(key=lambda x: x[1], reverse=True)
+    selected_titles = title_candidates[:6]
+    if selected_titles:
+        heights = sorted(it[4] for it in selected_titles)
+        median_h = heights[len(heights) // 2]
+        row_step = max(median_h * 0.65, 14.0)
+        selected_titles.sort(key=lambda it: (round(it[3] / row_step), it[2]))
+
+    # 5. Ghép final_keyword: Thương hiệu -> Dòng sản phẩm -> SKU -> Tiêu đề (theo thứ tự đọc tự nhiên)
     for b_name, _ in detected_brands:
         for w in b_name.split():
             add_token(w)
-
-    for s_name, _ in detected_skus:
-        add_token(s_name)
 
     for l_name, _ in detected_lines:
         for w in l_name.split():
             add_token(w)
 
-    for c_text, _ in detected_caps:
-        c_split = split_glued_words(c_text)
-        for w in c_split.split():
-            add_token(w)
+    for s_name, _ in detected_skus:
+        add_token(s_name)
 
-    for o_text, _ in detected_others:
-        o_split = split_glued_words(o_text)
-        for w in o_split.split():
+    for t_text, _, _, _, _ in selected_titles:
+        t_split = split_glued_words(t_text)
+        for w in t_split.split():
             add_token(w)
 
     final_keyword = assemble_final_keyword()
@@ -1740,12 +1784,12 @@ def extract_text_and_keywords(
         or not final_keyword
     ):
         if progress_callback:
-            progress_callback(90, "🤖 Đang nhờ Gemini Flash phân tích hình ảnh bổ trợ...")
+            progress_callback(90, "🔍 Đang phân tích bổ trợ hình ảnh...")
         try:
             gemini_keywords = extract_keywords_gemini(image_original)
             if gemini_keywords:
                 used_gemini_fallback = True
-                # Merge: ưu tiên giữ kết quả OCR, bổ sung từ Gemini
+                # Merge: ưu tiên giữ kết quả OCR, bổ sung từ phân tích ảnh
                 for g_kw in gemini_keywords:
                     g_clean = g_kw.strip()
                     if not g_clean or is_noise_text(g_clean):
@@ -1772,10 +1816,9 @@ def extract_text_and_keywords(
                         detected_lines.append((l_match, 80.0))
                         seen_lines.add(l_match)
 
-                    # Bổ sung vào bảng raw_texts để người dùng thấy nguồn gốc từ Gemini
-                    raw_texts.append((f"[Gemini] {g_clean}", 0.95))
+                    raw_texts.append((g_clean, 0.95))
 
-                # Xây dựng lại keyword_tokens với các thông tin bổ trợ từ Gemini
+                # Xây dựng lại keyword_tokens với các thông tin bổ trợ
                 keyword_tokens.clear()
                 seen_tokens_lower.clear()
 
@@ -1783,21 +1826,16 @@ def extract_text_and_keywords(
                     for w in b_name.split():
                         add_token(w)
 
-                for s_name, _ in detected_skus:
-                    add_token(s_name)
-
                 for l_name, _ in detected_lines:
                     for w in l_name.split():
                         add_token(w)
 
-                for c_text, _ in detected_caps:
-                    c_split = split_glued_words(c_text)
-                    for w in c_split.split():
-                        add_token(w)
+                for s_name, _ in detected_skus:
+                    add_token(s_name)
 
-                for o_text, _ in detected_others:
-                    o_split = split_glued_words(o_text)
-                    for w in o_split.split():
+                for t_text, _, _, _, _ in selected_titles:
+                    t_split = split_glued_words(t_text)
+                    for w in t_split.split():
                         add_token(w)
 
                 for g_kw in gemini_keywords:
@@ -1807,8 +1845,7 @@ def extract_text_and_keywords(
 
                 final_keyword = assemble_final_keyword()
         except Exception as e:
-            # Không để lỗi Gemini làm sập ứng dụng
-            st.warning(f"Gemini fallback thất bại: {e}")
+            print(f"[Warning] Secondary image analysis failed: {e}")
 
     return raw_texts, final_keyword, used_gemini_fallback
 
