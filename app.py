@@ -296,7 +296,7 @@ with st.sidebar:
     st.markdown("---")
     st.markdown(
         """
-        **💡 Tối ưu hóa hiệu năng & Độ chính xác:**
+        **💡 Tối hóa hiệu năng & Độ chính xác:**
         - **Mô hình Flash:** Giảm một phần chính xác tối ưu hóa tốc độ, phù hợp cho ảnh đẹp.
         - **Nhận diện ảnh khó:** Tự động tăng cường phân tích khi ảnh mờ, nghiêng hoặc ánh sáng phức tạp, hoạt động tốt ở mô hình Standard.
         - **Đa luồng tìm kiếm:** Truy vấn song song khu vực và toàn cầu bằng cách thực thi đa luồng các tác vụ.
