@@ -173,8 +173,11 @@ def is_irrelevant_entry(url: str, title: str, body: str = "") -> bool:
     if any(bc in u for bc in ["barcodelookup.com", "upcitemdb.com", "barcodable.com", "upcindex.com", "buycott.com"]):
         return True
 
-    # 5. Trang hình ảnh / wallpaper thuần túy không có mô tả sản phẩm
-    if any(img_site in u for img_site in ["pinterest.com", "wallpaperflare.com", "freepik.com", "shutterstock.com"]):
+    # 5. Trang hình ảnh / hướng dẫn tự chế / link quảng cáo không phải sản phẩm đồ chơi
+    if any(img_site in u for img_site in [
+        "pinterest.com", "wallpaperflare.com", "freepik.com", "shutterstock.com",
+        "wikihow.com", "instructables.com", "bing.com/aclick", "googleadservices.com", "doubleclick.net"
+    ]):
         return True
 
     return False
@@ -348,7 +351,7 @@ def _is_url_alive(url: str, timeout: float = 3.0) -> bool:
         status = resp.status_code
         final_url = (resp.url or url).lower()
 
-        if status in {404, 410, 451} or status >= 500:
+        if status in {404, 410, 451, 500, 502, 504}:
             resp.close()
             return False
 
@@ -452,10 +455,12 @@ def _execute_ddgs_query(query: str, region: str, max_results: int) -> List[Dict[
     """
     candidates: List[Dict[str, str]] = []
     fetch_limit = max_results * 3 + 5
+    # ddgs 9.x gặp lỗi DNS 'wt.wikipedia.org' với mã vùng 'wt-wt'; dùng 'us-en' cho tìm kiếm toàn cầu
+    ddgs_region = "us-en" if region == "wt-wt" else region
 
     try:
         with DDGS(timeout=6) as ddgs:
-            raw_response = ddgs.text(query, region=region, max_results=fetch_limit)
+            raw_response = ddgs.text(query, region=ddgs_region, max_results=fetch_limit)
             if raw_response:
                 for item in raw_response:
                     if not isinstance(item, dict):

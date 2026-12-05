@@ -37,11 +37,11 @@ try:
 except Exception:
     legacy_genai = None
 
-# Danh sách mô hình Flash ưu tiên
+# Danh sách mô hình Flash ưu tiên (đặt gemini-flash-latest đầu tiên để tránh lỗi 404 model cũ)
 MODEL_CANDIDATES = [
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
     "gemini-flash-latest",
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash",
 ]
 
 _LAST_GEMINI_ERROR: Optional[str] = None

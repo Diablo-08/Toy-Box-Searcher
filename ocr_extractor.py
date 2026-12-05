@@ -1364,7 +1364,7 @@ OCR_TITLE_DICTIONARY: Set[str] = {
     "ROADSTER", "CONVERTIBLE", "CHALLENGER", "INTERCEPTOR", "DESTROYER",
     "GUARDIANS", "AVENGERS", "TRANSFORMERS", "HAULINATOR", "SPIDERMAN",
     "BATMOBILE", "MILLENNIUM", "FALCON", "STARFIGHTER", "TRANSPORTER",
-    "NINJAGO", "DRAGONS", "RISING", "SPINJITZU", "BATTLE",
+    "NINJAGO", "DRAGONS", "RISING", "SPINJITZU", "BATTLE", "BUILDERS",
 }
 
 
@@ -1470,8 +1470,17 @@ def _group_horizontal_boxes(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]
             cur_txt = cur["text"].strip()
             nxt_txt = nxt["text"].strip()
 
+            # Trường hợp chữ cái đầu bị tách box (vd: 'B' + 'UILDERS' -> 'BUILDERS')
+            is_single_letter_merge = (
+                len(cur_txt) == 1
+                and cur_txt.isalpha()
+                and nxt_txt[:1].isalpha()
+                and 0.55 <= h_ratio <= 1.85
+                and -0.25 * min(cur_h, nxt_h) <= gap_x <= 0.45 * max(cur_h, nxt_h)
+            )
+
             # Không gộp nếu khác biệt cỡ chữ lớn, quá xa nhau, hoặc là số đứng riêng / từ dừng
-            can_merge = (
+            can_merge = is_single_letter_merge or (
                 0.55 <= h_ratio <= 1.85
                 and -0.25 * min(cur_h, nxt_h) <= gap_x <= 1.6 * max(cur_h, nxt_h)
                 and not cur_txt.isdigit()
@@ -1480,7 +1489,7 @@ def _group_horizontal_boxes(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]
                 and not is_noise_text(nxt_txt)
             )
             if can_merge:
-                cur["text"] = f"{cur_txt} {nxt_txt}"
+                cur["text"] = f"{cur_txt}{nxt_txt}" if is_single_letter_merge else f"{cur_txt} {nxt_txt}"
                 cur["score"] = min(float(cur["score"]), float(nxt["score"]))
                 cur["box"] = [
                     min(cur_box[0], nxt_box[0]),
