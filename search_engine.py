@@ -431,8 +431,8 @@ def _score_search_result(item: Dict[str, str], query: str) -> float:
     effective_segments = [s for s in segments if not _LOCALE_SEG_RE.match(s)]
 
     if len(effective_segments) == 0:
-        # Trang chủ gốc (vd: https://www.lego.com/en-us) -> phạt nặng
-        score -= 60.0
+        # Trang chủ gốc (vd: https://www.lego.com/en-us) -> phạt nặng để luôn xếp sau trang sản phẩm
+        score -= 120.0
     elif len(effective_segments) <= 2 and any(
         cat in parsed_path for cat in ("themes/", "categories/", "collections/", "brands/")
     ) and matched_non_generic <= 1:
@@ -446,6 +446,130 @@ def _score_search_result(item: Dict[str, str], query: str) -> float:
         score += 15.0
 
     return score
+
+
+_GROUNDING_MODELS = ("gemini-flash-latest", "gemini-3.5-flash-lite")
+
+
+def _resolve_grounding_url(uri: str, timeout: float = 3.0) -> str:
+    """Giải mã URL redirect của Google Grounding về URL đích thực tế nếu có thể."""
+    if not uri:
+        return ""
+    if "vertexaisearch.cloud.google.com" not in uri:
+        return uri
+    try:
+        resp = requests.head(uri, headers=_HTTP_HEADERS, timeout=timeout, allow_redirects=True)
+        final_u = resp.url or uri
+        resp.close()
+        return final_u
+    except requests.RequestException:
+        return uri
+
+
+def _search_with_gemini_grounding(
+    query: str, region: str, max_results: int
+) -> List[Dict[str, str]]:
+    """
+    Tìm kiếm bằng Google Search Grounding chính thức thông qua GOOGLE_API_KEY.
+    Trả về [] nếu chưa có API key, hết quota (429), hoặc không có kết quả hợp lệ để tự động fallback sang ddgs.
+    """
+    try:
+        from gemini_fallback import get_api_key
+        api_key = get_api_key()
+    except Exception:
+        api_key = None
+
+    if not api_key:
+        return []
+
+    region_hint = (
+        "Ưu tiên các trang cửa hàng/sản phẩm tại Việt Nam (hoặc quốc tế uy tín nếu không có)."
+        if region == "vn-vi"
+        else "Prioritize official product pages and reputable toy stores worldwide."
+    )
+    prompt = (
+        f"Search for official product pages and toy store listings for: {query}. "
+        f"{region_hint} Provide a brief 1-sentence product summary."
+    )
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "tools": [{"google_search": {}}],
+    }
+
+    chunks: List[Dict[str, object]] = []
+    summary_text = ""
+    for model_name in _GROUNDING_MODELS:
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{model_name}:generateContent?key={api_key}"
+        )
+        try:
+            resp = requests.post(url, json=payload, timeout=12)
+            if resp.status_code != 200:
+                print(f"[Info] Grounding {model_name} HTTP {resp.status_code}")
+                continue
+            data = resp.json()
+            cand = (data.get("candidates") or [{}])[0]
+            parts = cand.get("content", {}).get("parts", [])
+            summary_text = " ".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+            chunks = cand.get("groundingMetadata", {}).get("groundingChunks", []) or []
+            if chunks:
+                break
+        except Exception as err:
+            print(f"[Info] Grounding {model_name} error: {err}")
+            continue
+
+    if not chunks:
+        return []
+
+    raw_items: List[Dict[str, str]] = []
+    for ch in chunks:
+        if not isinstance(ch, dict):
+            continue
+        w = ch.get("web") or {}
+        uri = str(w.get("uri") or "").strip()
+        title = str(w.get("title") or "").strip()
+        if uri and title:
+            raw_items.append({"uri": uri, "title": title})
+
+    if not raw_items:
+        return []
+
+    # Giải mã URL redirect song song để lọc trang ngoài lề và chấm điểm chính xác
+    with ThreadPoolExecutor(max_workers=min(6, len(raw_items))) as executor:
+        resolved_urls = list(executor.map(lambda it: _resolve_grounding_url(it["uri"]), raw_items))
+
+    candidates: List[Dict[str, str]] = []
+    seen_urls: set[str] = set()
+    snippet = (summary_text[:180] + "...") if len(summary_text) > 180 else summary_text
+
+    for it, final_url in zip(raw_items, resolved_urls):
+        norm_u = final_url.rstrip("/").lower()
+        if not final_url or norm_u in seen_urls:
+            continue
+        if is_irrelevant_entry(final_url, it["title"], snippet):
+            continue
+        seen_urls.add(norm_u)
+        candidates.append({
+            "title": it["title"],
+            "href": final_url,
+            "body": snippet or f"Kết quả Google Search cho '{query}'.",
+        })
+
+    if not candidates:
+        return []
+
+    scored = [(c, _score_search_result(c, query)) for c in candidates]
+    scored.sort(key=lambda pair: pair[1], reverse=True)
+    non_homepages = [c for c, sc in scored if sc > -30.0]
+    ordered = non_homepages if non_homepages else [c for c, _ in scored]
+
+    top_candidates = ordered[: max_results * 2]
+    with ThreadPoolExecutor(max_workers=min(6, len(top_candidates))) as executor:
+        alive_flags = list(executor.map(lambda c: _is_url_alive(c["href"]), top_candidates))
+
+    results = [c for c, alive in zip(top_candidates, alive_flags) if alive]
+    return results[:max_results]
 
 
 def _execute_ddgs_query(query: str, region: str, max_results: int) -> List[Dict[str, str]]:
@@ -557,8 +681,15 @@ def search_toy_info(
     if not keyword.strip():
         return []
 
-    # 1. Tầng 1: Tinh lọc từ khóa trọng tâm + Luôn thêm từ khóa đồ chơi
+    # 0. Tầng 0 (Ưu tiên): Tìm kiếm qua Google Search Grounding chính thức (GOOGLE_API_KEY)
     smart_query = extract_smart_query(keyword, max_words=5, region=region)
+    if smart_query:
+        grounding_results = _search_with_gemini_grounding(smart_query, region, max_results)
+        if grounding_results:
+            _LAST_SEARCH_ERROR = None
+            return grounding_results
+
+    # 1. Tầng 1 (Dự phòng ddgs): Tinh lọc từ khóa trọng tâm + Luôn thêm từ khóa đồ chơi
     if smart_query:
         if region != "wt-wt":
             with ThreadPoolExecutor(max_workers=2) as executor:
