@@ -515,24 +515,37 @@ def _execute_serper_single(
     return [c for c, alive in zip(top_candidates, alive_flags) if alive][:max_results]
 
 
+def _to_vietnamese_query(query: str) -> str:
+    """Chuyển hậu tố 'toys'/'toy' sang 'đồ chơi' để Google Việt Nam trả về shop/trang tiếng Việt."""
+    tokens = query.strip().split()
+    if not tokens:
+        return "đồ chơi"
+    if tokens[-1].lower() in {"toy", "toys"}:
+        tokens[-1] = "đồ chơi"
+    else:
+        tokens.append("đồ chơi")
+    return " ".join(tokens)
+
+
 def _search_with_serper(
     query: str, region: str, max_results: int
 ) -> List[Dict[str, str]]:
     """
-    Tìm kiếm qua Serper.dev (Google Search API chính thức) với ưu tiên khu vực:
-    - Nếu region == 'vn-vi': truy vấn đồng thời Việt Nam (gl='vn', hl='vi') và Toàn cầu (gl='us', hl='en'),
-      sau đó gộp & xếp hạng ưu tiên kết quả Việt Nam khớp sản phẩm.
+    Tìm kiếm qua Serper.dev (Google Search API chính thức) phân tách rõ khu vực:
+    - 'vn-vi' (Việt Nam): truy vấn tiếng Việt ('... đồ chơi') với gl='vn', hl='vi';
+      chỉ bổ sung kết quả quốc tế nếu Việt Nam có dưới 3 kết quả.
+    - 'wt-wt' (Toàn cầu): truy vấn tiếng Anh ('... toys') với gl='us', hl='en'.
     """
     api_key = _get_serper_api_key()
     if not api_key:
         return []
 
     if region == "vn-vi":
-        with ThreadPoolExecutor(max_workers=2) as executor:
-            f_vn = executor.submit(_execute_serper_single, api_key, query, "vn", "vi", max_results)
-            f_us = executor.submit(_execute_serper_single, api_key, query, "us", "en", max_results)
-            res_vn = f_vn.result()
-            res_us = f_us.result()
+        vn_query = _to_vietnamese_query(query)
+        res_vn = _execute_serper_single(api_key, vn_query, "vn", "vi", max_results)
+        if len(res_vn) >= 3:
+            return res_vn
+        res_us = _execute_serper_single(api_key, query, "us", "en", max_results)
         return _merge_region_and_global(res_vn, res_us, query, max_results)
 
     return _execute_serper_single(api_key, query, "us", "en", max_results)
