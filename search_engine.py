@@ -59,6 +59,7 @@ TOY_VOCABULARY = {
     "lego", "hot", "wheels", "hotwheels", "hotwheel", "barbie", "bandai",
     "gundam", "transformers", "hasbro", "mattel", "fisher", "price", "nerf",
     "playmobil", "funko", "tomica", "disney", "marvel", "pokemon", "tamiya",
+    "beybladex", "beyblade", "takara", "tomy",
     "kyosho", "matchbox", "majorette", "maisto", "bburago", "sluban", "pop", "mart",
     "zuru", "x-shot", "schleich", "crayola", "spin", "master",
     # Loại phương tiện
@@ -256,8 +257,16 @@ def extract_smart_query(raw_keyword: str, max_words: int = 4, region: str = "vn-
             actual_word = t_norm if (tl_norm in HIGH_VALUE_LICENSES or tl_norm in known_brands_set) else t
             scored_tokens.append((actual_word, 35))
             has_brand = True
-        # 2. Mã sản phẩm / Số hiệu hộp đồ chơi (không bắt đầu bằng 0; 1-3 chữ + 2-5 số như HW123, RX-78)
-        elif re.match(r"^[1-9]\d{2,5}$", t) or re.match(r"^[A-Za-z]{1,3}\d{2,5}[A-Za-z0-9]?$", t):
+        # 2. Mã sản phẩm / Số hiệu hộp đồ chơi (không bắt đầu bằng 0; 1-3 chữ + 2-5 số hoặc có gạch nối như CX-15, RX-78)
+        elif (
+            re.match(r"^[1-9]\d{2,5}$", t)
+            or re.match(r"^[A-Za-z]{1,3}\d{2,5}[A-Za-z0-9]?$", t)
+            or (
+                re.match(r"^[A-Za-z0-9]{1,5}(?:[-_][A-Za-z0-9]{1,5})+$", t)
+                and re.search(r"[A-Za-z]", t)
+                and re.search(r"\d", t)
+            )
+        ):
             scored_tokens.append((t, 30))
         # 3. Dòng sản phẩm / Series nổi tiếng (Technic, Monster Trucks, etc.)
         elif tl in known_lines_set:

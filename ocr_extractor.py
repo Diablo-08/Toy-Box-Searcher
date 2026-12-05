@@ -163,6 +163,8 @@ KNOWN_BRANDS: List[str] = [
     "Tamashii Nations",
     "Takara Tomy",
     "Pokemon",
+    "BeybladeX",
+    "Beyblade X",
     "Beyblade",
     "Bakugan",
     "Yu-Gi-Oh!",
@@ -1318,6 +1320,16 @@ def extract_sku_or_model(text: str, brand: Optional[str] = None) -> List[str]:
                     seen.add(sku_val)
                     matches.append(sku_val)
 
+    # D. Beyblade X SKU: BX-01, UX-04, CX-15 (cắt bỏ ký tự nhiễu dính phía sau như CX-159F4 -> CX-15)
+    elif "BEYBLADE" in brand_upper:
+        for m in re.finditer(r"\b(BX|UX|CX)[-_]?(\d{2})[A-Za-z0-9]*\b", text_clean, re.IGNORECASE):
+            sku_val = f"{m.group(1).upper()}-{m.group(2)}"
+            if sku_val not in seen:
+                seen.add(sku_val)
+                matches.append(sku_val)
+        if matches:
+            return matches
+
     # --- 4. REGEX SKU TỔNG QUÁT (Dùng cho mọi hãng và khi chưa rõ hãng) ---
     # Mã có gạch nối hỗn hợp (RX-78-2, HW-1234, MS-06S)
     hyphen_sku_pattern = r"\b[A-Za-z0-9]{1,5}(?:[-_][A-Za-z0-9]{1,5})+\b"
@@ -1888,6 +1900,13 @@ def extract_text_and_keywords(
                 # Bỏ qua số thuần túy không phải SKU (như 029, 864...)
                 if text_clean.isdigit():
                     continue
+                # Bỏ qua mảnh chữ bị cắt từ tên thương hiệu đã nhận diện (vd: 'BEYBL', 'ADEX' từ 'BeybladeX')
+                t_compact_l = re.sub(r"[\s/:-]", "", text_clean.lower())
+                if len(t_compact_l) >= 3 and any(
+                    t_compact_l in re.sub(r"[\s/:-]", "", b.lower())
+                    for b in seen_brands
+                ):
+                    continue
                 box = cand.get("box", [0, 0, 0, 0])
                 x1 = int(box[0]) if len(box) == 4 else 0
                 y_center = (box[1] + box[3]) / 2.0 if len(box) == 4 else 0.0
@@ -1920,7 +1939,10 @@ def extract_text_and_keywords(
     # 5. Ghép final_keyword: Thương hiệu -> Dòng sản phẩm -> SKU -> Tiêu đề (theo thứ tự đọc tự nhiên)
     for b_name, _ in detected_brands:
         for w in b_name.split():
-            add_token(w)
+            w_l = w.lower()
+            if w_l not in seen_tokens_lower:
+                seen_tokens_lower.add(w_l)
+                keyword_tokens.append(w)
 
     for l_name, _ in detected_lines:
         for w in l_name.split():
