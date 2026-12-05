@@ -497,7 +497,37 @@ def _execute_ddgs_query(query: str, region: str, max_results: int) -> List[Dict[
     return results[:max_results]
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+def _merge_region_and_global(
+    res_region: List[Dict[str, str]],
+    res_global: List[Dict[str, str]],
+    query: str,
+    max_results: int,
+) -> List[Dict[str, str]]:
+    """
+    Gộp kết quả khu vực và toàn cầu theo điểm khớp sản phẩm:
+    - Kết quả khu vực được cộng ưu tiên nhẹ (+12đ) nếu cùng mức độ liên quan.
+    - Tránh trường hợp kết quả khu vực chỉ ra trang chủ/trang rác làm che mất trang sản phẩm thật từ toàn cầu.
+    """
+    seen_urls: set[str] = set()
+    scored_pool: List[tuple[Dict[str, str], float]] = []
+
+    for item in res_region:
+        u = item["href"].rstrip("/").lower()
+        if u not in seen_urls:
+            seen_urls.add(u)
+            scored_pool.append((item, _score_search_result(item, query) + 12.0))
+
+    for item in res_global:
+        u = item["href"].rstrip("/").lower()
+        if u not in seen_urls:
+            seen_urls.add(u)
+            scored_pool.append((item, _score_search_result(item, query)))
+
+    scored_pool.sort(key=lambda pair: pair[1], reverse=True)
+    return [it for it, _ in scored_pool[:max_results]]
+
+
+@st.cache_data(ttl=1800, show_spinner=False)
 def search_toy_info(
     keyword: str, max_results: int = 5, region: str = "vn-vi"
 ) -> List[Dict[str, str]]:
@@ -536,12 +566,10 @@ def search_toy_info(
                 res_region = future_region.result()
                 res_global = future_global.result()
 
-            if res_region:
+            merged = _merge_region_and_global(res_region, res_global, smart_query, max_results)
+            if merged:
                 _LAST_SEARCH_ERROR = None
-                return res_region
-            if res_global:
-                _LAST_SEARCH_ERROR = None
-                return res_global
+                return merged
         else:
             res_global = _execute_ddgs_query(smart_query, "wt-wt", max_results)
             if res_global:
@@ -562,12 +590,10 @@ def search_toy_info(
                 res_region = future_region.result()
                 res_global = future_global.result()
 
-            if res_region:
+            merged = _merge_region_and_global(res_region, res_global, relaxed_query, max_results)
+            if merged:
                 _LAST_SEARCH_ERROR = None
-                return res_region
-            if res_global:
-                _LAST_SEARCH_ERROR = None
-                return res_global
+                return merged
         else:
             res_global = _execute_ddgs_query(relaxed_query, "wt-wt", max_results)
             if res_global:
