@@ -17,6 +17,7 @@ paddleocr>=3.0.0
 
 # Tìm kiếm thông tin trên Internet miễn phí không cần API key
 ddgs>=9.0.0
+requests>=2.31.0
 
 # So khớp mờ chuỗi (Fuzzy matching) nhận diện thương hiệu
 rapidfuzz>=3.0.0

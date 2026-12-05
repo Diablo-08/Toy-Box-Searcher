@@ -34,20 +34,29 @@ except Exception:
 # Danh sách mô hình Flash ưu tiên
 MODEL_CANDIDATES = [
     "gemini-2.5-flash",
-    "gemini-1.5-flash",
+    "gemini-2.0-flash",
     "gemini-flash-latest",
 ]
+
+_LAST_GEMINI_ERROR: Optional[str] = None
+
+
+def get_last_gemini_error() -> Optional[str]:
+    """Trả về lỗi gần nhất (chỉ phục vụ log/gỡ lỗi kỹ thuật)."""
+    return _LAST_GEMINI_ERROR
 
 
 def get_api_key() -> Optional[str]:
     """Lấy API key từ Streamlit secrets hoặc biến môi trường hệ thống."""
+    global _LAST_GEMINI_ERROR
     try:
         if hasattr(st, "secrets") and "GOOGLE_API_KEY" in st.secrets:
             key = st.secrets["GOOGLE_API_KEY"]
             if key and isinstance(key, str) and key.strip():
                 return key.strip()
-    except Exception:
-        pass
+    except Exception as err:
+        _LAST_GEMINI_ERROR = f"Secrets error: {err}"
+        print(f"[Warning] Failed to read GOOGLE_API_KEY from st.secrets: {err}")
     env_key = os.environ.get("GOOGLE_API_KEY", "").strip()
     if env_key:
         return env_key
@@ -108,6 +117,9 @@ KHÔNG viết câu dài dòng, KHÔNG giải thích."""
         "no information", "none", "n/a",
     ]
 
+    global _LAST_GEMINI_ERROR
+    _LAST_GEMINI_ERROR = None
+
     # --- NHÁNH 1: SỬ DỤNG GOOGLE-GENAI MỚI (CLIENT-BASED) ---
     if USE_NEW_SDK and genai is not None:
         try:
@@ -121,13 +133,16 @@ KHÔNG viết câu dài dòng, KHÔNG giải thích."""
                     if response and getattr(response, "text", None):
                         raw_text = response.text.strip()
                         return _parse_gemini_keywords(raw_text, negation_markers)
-                except Exception:
+                except Exception as model_err:
+                    _LAST_GEMINI_ERROR = f"{model_name}: {model_err}"
+                    print(f"[Warning] Secondary vision model {model_name} failed: {model_err}")
                     continue
         except Exception as err:
-            st.warning(f"Gemini client lỗi: {err}")
+            _LAST_GEMINI_ERROR = f"Client init error: {err}"
+            print(f"[Warning] Secondary vision client error: {err}")
 
     # --- NHÁNH 2: FALLBACK SANG GOOGLE-GENERATIVEAI CŨ NẾU CÓ ---
-    elif legacy_genai is not None:
+    if "legacy_genai" in globals() and legacy_genai is not None:
         try:
             legacy_genai.configure(api_key=api_key)
             for model_name in MODEL_CANDIDATES:
@@ -137,10 +152,13 @@ KHÔNG viết câu dài dòng, KHÔNG giải thích."""
                     if response and getattr(response, "text", None):
                         raw_text = response.text.strip()
                         return _parse_gemini_keywords(raw_text, negation_markers)
-                except Exception:
+                except Exception as model_err:
+                    _LAST_GEMINI_ERROR = f"{model_name}: {model_err}"
+                    print(f"[Warning] Legacy vision model {model_name} failed: {model_err}")
                     continue
         except Exception as err:
-            st.warning(f"Legacy Gemini client lỗi: {err}")
+            _LAST_GEMINI_ERROR = f"Legacy client error: {err}"
+            print(f"[Warning] Legacy vision client error: {err}")
 
     return []
 
