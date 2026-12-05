@@ -332,7 +332,7 @@ KNOWN_BRANDS: List[str] = [
 # ==============================================================================
 BRAND_PRODUCT_LINES: Dict[str, List[str]] = {
     "LEGO": [
-        "Technic", "City", "Ninjago", "Speed Champions", "Creator", "Creator Expert",
+        "Technic", "City", "Ninjago", "Dragons Rising", "Speed Champions", "Creator", "Creator Expert",
         "Icons", "Star Wars", "Duplo", "Friends", "Architecture", "Harry Potter",
         "Marvel Super Heroes", "Batman", "Classic", "Botanical Collection", "Ideas",
         "Mindstorms", "Bionicle", "Monkie Kid", "Dreamzzz", "DC", "Minecraft",
@@ -1708,7 +1708,16 @@ def extract_text_and_keywords(
     # A. Thêm các token gốc (đã gộp theo dòng ngang) kèm điểm số hình học
     for it in grouped_items_list:
         conf = it["score"]
-        if conf < min_keyword_conf:
+        txt_it = it["text"]
+        is_verified_clue = (
+            conf >= 0.65
+            and bool(
+                match_brand(txt_it)
+                or match_product_line(txt_it)
+                or extract_sku_or_model(txt_it)
+            )
+        )
+        if conf < min_keyword_conf and not is_verified_clue:
             continue
 
         box_h = it.get("box_h", 1)

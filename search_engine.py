@@ -370,6 +370,10 @@ def _is_url_alive(url: str, timeout: float = 3.0) -> bool:
 
         resp.close()
         return True
+    except requests.Timeout:
+        # Nhiều trang TMĐT / hãng (LEGO, Shopee, Amazon) treo kết nối từ IP server cloud;
+        # không coi timeout là 404 để tránh lọc nhầm link sản phẩm thật.
+        return True
     except requests.RequestException:
         return False
 
@@ -477,10 +481,15 @@ def _execute_ddgs_query(query: str, region: str, max_results: int) -> List[Dict[
         return []
 
     # Sắp xếp ưu tiên trang chứa từ khóa / mã SKU sản phẩm lên đầu, đẩy trang chủ xuống cuối
-    candidates.sort(key=lambda c: _score_search_result(c, query), reverse=True)
+    scored = [(c, _score_search_result(c, query)) for c in candidates]
+    scored.sort(key=lambda pair: pair[1], reverse=True)
+
+    # Nếu đã có các trang liên quan tới từ khóa/sản phẩm (score > -30), loại bỏ hẳn trang chủ gốc (score <= -40)
+    non_homepages = [c for c, sc in scored if sc > -30.0]
+    ordered_candidates = non_homepages if non_homepages else [c for c, _ in scored]
 
     # Kiểm tra song song tình trạng sống (không 404 / hết hạn) trên nhóm ứng viên hàng đầu
-    top_candidates = candidates[: max_results * 2 + 2]
+    top_candidates = ordered_candidates[: max_results * 2 + 2]
     with ThreadPoolExecutor(max_workers=min(6, len(top_candidates))) as executor:
         alive_flags = list(executor.map(lambda c: _is_url_alive(c["href"]), top_candidates))
 
