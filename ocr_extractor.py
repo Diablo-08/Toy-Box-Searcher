@@ -1673,9 +1673,16 @@ def extract_text_and_keywords(
             if len(w_compact) >= 5 and len(seen_compact) >= 5:
                 if fuzz.ratio(w_compact, seen_compact) >= 75.0 or Levenshtein.distance(w_compact, seen_compact) <= 2:
                     return
-            # - Từ ngắn 3-4 ký tự bị sai 1 ký tự so với thương hiệu/dòng sản phẩm đã có (vd: CTY vs CITY, TEGO/TECO vs LEGO)
+            # - Từ ngắn 3-4 ký tự bị sai 1 ký tự (hoặc 4 ký tự khớp >= 2 vị trí như TECO vs LEGO) so với thương hiệu/dòng sản phẩm đã có
             if 3 <= len(w_compact) <= 4 and len(seen_compact) >= 3 and abs(len(w_compact) - len(seen_compact)) <= 1:
-                if Levenshtein.distance(w_compact, seen_compact) <= 1:
+                dist_short = Levenshtein.distance(w_compact, seen_compact)
+                same_pos_2 = (
+                    len(w_compact) == 4
+                    and len(seen_compact) == 4
+                    and sum(a == b for a, b in zip(w_compact, seen_compact)) >= 2
+                    and dist_short <= 2
+                )
+                if dist_short <= 1 or same_pos_2:
                     verified_words = {
                         re.sub(r"[\s/:-]", "", bw.lower())
                         for src in (seen_brands | seen_lines)
