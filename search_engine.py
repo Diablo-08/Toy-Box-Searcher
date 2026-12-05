@@ -175,10 +175,11 @@ def is_irrelevant_entry(url: str, title: str, body: str = "") -> bool:
     if any(bc in u for bc in ["barcodelookup.com", "upcitemdb.com", "barcodable.com", "upcindex.com", "buycott.com"]):
         return True
 
-    # 5. Trang hình ảnh / hướng dẫn tự chế / link quảng cáo không phải sản phẩm đồ chơi
+    # 5. Trang hình ảnh / hướng dẫn tự chế / link quảng cáo / trang yêu cầu đăng nhập mới xem được (Shopee, Facebook)
     if any(img_site in u for img_site in [
         "pinterest.com", "wallpaperflare.com", "freepik.com", "shutterstock.com",
-        "wikihow.com", "instructables.com", "bing.com/aclick", "googleadservices.com", "doubleclick.net"
+        "wikihow.com", "instructables.com", "bing.com/aclick", "googleadservices.com", "doubleclick.net",
+        "shopee.vn", "shopee.com", "facebook.com", "fb.com", "fb.watch"
     ]):
         return True
 
