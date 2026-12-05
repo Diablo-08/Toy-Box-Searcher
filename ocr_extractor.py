@@ -743,7 +743,7 @@ def get_ocr(model_type: str = "mobile") -> PaddleOCR:
     if model_type == "mobile":
         ocr = PaddleOCR(
             lang="en",
-            use_textline_orientation=True,
+            use_textline_orientation=False,
             use_doc_orientation_classify=False,
             use_doc_unwarping=False,
             text_det_limit_side_len=736,
@@ -754,7 +754,7 @@ def get_ocr(model_type: str = "mobile") -> PaddleOCR:
     else:
         ocr = PaddleOCR(
             lang="en",
-            use_textline_orientation=True,
+            use_textline_orientation=False,
             use_doc_orientation_classify=False,
             use_doc_unwarping=False,
             text_det_limit_side_len=960,

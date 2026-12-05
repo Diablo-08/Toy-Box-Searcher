@@ -14,22 +14,28 @@ import numpy as np
 from PIL import Image
 import streamlit as st
 
-# Thử import Google GenAI SDK mới nhất (google-genai), fallback sang google-generativeai nếu cần
+# Import độc lập cả hai SDK (google-genai và google-generativeai) để luôn fallback chéo được nếu một SDK lỗi
+genai = None
+legacy_genai = None
 USE_NEW_SDK = False
+
 try:
-    from google import genai
+    from google import genai as _new_genai
+    genai = _new_genai
     USE_NEW_SDK = True
 except Exception:
     try:
-        import google.genai as genai
+        import google.genai as _new_genai
+        genai = _new_genai
         USE_NEW_SDK = True
     except Exception:
-        try:
-            import google.generativeai as legacy_genai
-            USE_NEW_SDK = False
-        except Exception:
-            genai = None
-            legacy_genai = None
+        genai = None
+
+try:
+    import google.generativeai as _old_genai
+    legacy_genai = _old_genai
+except Exception:
+    legacy_genai = None
 
 # Danh sách mô hình Flash ưu tiên
 MODEL_CANDIDATES = [
