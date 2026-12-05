@@ -9,6 +9,7 @@ Môi trường: Python 3.11.9, ddgs 9.x, Streamlit 1.x
 """
 
 import logging
+import os
 import re
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
@@ -451,6 +452,92 @@ def _score_search_result(item: Dict[str, str], query: str) -> float:
 _GROUNDING_MODELS = ("gemini-flash-latest", "gemini-3.5-flash-lite")
 
 
+def _get_serper_api_key() -> Optional[str]:
+    """Lấy SERPER_API_KEY từ st.secrets hoặc biến môi trường hệ thống."""
+    try:
+        if hasattr(st, "secrets") and "SERPER_API_KEY" in st.secrets:
+            val = st.secrets["SERPER_API_KEY"]
+            if val and isinstance(val, str) and val.strip():
+                return val.strip()
+    except Exception:
+        pass
+    env_val = os.environ.get("SERPER_API_KEY", "").strip()
+    return env_val or None
+
+
+def _execute_serper_single(
+    api_key: str, query: str, gl: str, hl: str, max_results: int
+) -> List[Dict[str, str]]:
+    """Gọi Serper.dev Google Search API cho một cấu hình quốc gia/ngôn ngữ cụ thể."""
+    headers = {"X-API-KEY": api_key, "Content-Type": "application/json"}
+    payload = {"q": query, "gl": gl, "hl": hl, "num": max_results * 2 + 2}
+    try:
+        resp = requests.post(
+            "https://google.serper.dev/search",
+            headers=headers,
+            json=payload,
+            timeout=8,
+        )
+        if resp.status_code != 200:
+            print(f"[Info] Serper API HTTP {resp.status_code}")
+            return []
+        data = resp.json()
+        organic = data.get("organic", []) or []
+    except Exception as err:
+        print(f"[Info] Serper API error: {err}")
+        return []
+
+    candidates: List[Dict[str, str]] = []
+    for item in organic:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        href = str(item.get("link") or "").strip()
+        body = str(item.get("snippet") or "").strip()
+        if not href or not title:
+            continue
+        if is_irrelevant_entry(href, title, body):
+            continue
+        candidates.append({"title": title, "href": href, "body": body})
+
+    if not candidates:
+        return []
+
+    scored = [(c, _score_search_result(c, query)) for c in candidates]
+    scored.sort(key=lambda pair: pair[1], reverse=True)
+    non_homepages = [c for c, sc in scored if sc > -30.0]
+    ordered = non_homepages if non_homepages else [c for c, _ in scored]
+
+    top_candidates = ordered[: max_results * 2]
+    with ThreadPoolExecutor(max_workers=min(6, len(top_candidates))) as executor:
+        alive_flags = list(executor.map(lambda c: _is_url_alive(c["href"]), top_candidates))
+
+    return [c for c, alive in zip(top_candidates, alive_flags) if alive][:max_results]
+
+
+def _search_with_serper(
+    query: str, region: str, max_results: int
+) -> List[Dict[str, str]]:
+    """
+    Tìm kiếm qua Serper.dev (Google Search API chính thức) với ưu tiên khu vực:
+    - Nếu region == 'vn-vi': truy vấn đồng thời Việt Nam (gl='vn', hl='vi') và Toàn cầu (gl='us', hl='en'),
+      sau đó gộp & xếp hạng ưu tiên kết quả Việt Nam khớp sản phẩm.
+    """
+    api_key = _get_serper_api_key()
+    if not api_key:
+        return []
+
+    if region == "vn-vi":
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            f_vn = executor.submit(_execute_serper_single, api_key, query, "vn", "vi", max_results)
+            f_us = executor.submit(_execute_serper_single, api_key, query, "us", "en", max_results)
+            res_vn = f_vn.result()
+            res_us = f_us.result()
+        return _merge_region_and_global(res_vn, res_us, query, max_results)
+
+    return _execute_serper_single(api_key, query, "us", "en", max_results)
+
+
 def _resolve_grounding_url(uri: str, timeout: float = 3.0) -> str:
     """Giải mã URL redirect của Google Grounding về URL đích thực tế nếu có thể."""
     if not uri:
@@ -681,8 +768,15 @@ def search_toy_info(
     if not keyword.strip():
         return []
 
-    # 0. Tầng 0 (Ưu tiên): Tìm kiếm qua Google Search Grounding chính thức (GOOGLE_API_KEY)
+    # 0A. Tầng 0A (Ưu tiên cao nhất): Google Search API chính thức qua Serper.dev
     smart_query = extract_smart_query(keyword, max_words=5, region=region)
+    if smart_query:
+        serper_results = _search_with_serper(smart_query, region, max_results)
+        if serper_results:
+            _LAST_SEARCH_ERROR = None
+            return serper_results
+
+    # 0B. Tầng 0B: Google Search Grounding (GOOGLE_API_KEY)
     if smart_query:
         grounding_results = _search_with_gemini_grounding(smart_query, region, max_results)
         if grounding_results:
