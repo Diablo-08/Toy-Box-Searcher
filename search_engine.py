@@ -374,13 +374,80 @@ def _is_url_alive(url: str, timeout: float = 3.0) -> bool:
         return False
 
 
+_LOCALE_SEG_RE = re.compile(r"^[a-z]{2}(?:-[a-z]{2})?$", re.IGNORECASE)
+_QUERY_IGNORE_WORDS = {"toy", "toys", "the", "and", "for", "of", "with", "in", "on", "đồ", "chơi"}
+
+
+def _score_search_result(item: Dict[str, str], query: str) -> float:
+    """
+    Chấm điểm mức độ khớp sản phẩm của từng kết quả tìm kiếm:
+    - Ưu tiên cao các trang có mã SKU hoặc từ khóa tên sản phẩm trong tiêu đề / URL / mô tả.
+    - Phạt nặng các trang chủ (vd: lego.com/en-us, mykingdom.com.vn/) để đẩy trang sản phẩm thật lên đầu.
+    """
+    url = (item.get("href") or "").lower()
+    title = (item.get("title") or "").lower()
+    body = (item.get("body") or "").lower()
+    title_url = f"{title} {url}"
+
+    q_tokens = [
+        t.lower()
+        for t in re.findall(r"[A-Za-z0-9_-]+", query)
+        if len(t) >= 2 and t.lower() not in _QUERY_IGNORE_WORDS
+    ]
+
+    score = 0.0
+    matched_non_generic = 0
+    for tok in q_tokens:
+        is_sku = bool(
+            re.match(r"^[1-9]\d{3,5}$", tok)
+            or re.match(r"^[a-z]{1,4}\d{2,6}$", tok)
+            or ("-" in tok and any(c.isdigit() for c in tok))
+        )
+        if is_sku:
+            if tok in title or tok in url:
+                score += 45.0
+                matched_non_generic += 1
+            elif tok in body:
+                score += 25.0
+                matched_non_generic += 1
+        else:
+            if tok in title or tok in url:
+                score += 15.0
+                matched_non_generic += 1
+            elif tok in body:
+                score += 8.0
+                matched_non_generic += 1
+
+    # Phân tích đường dẫn URL để nhận biết trang chủ vs trang sản phẩm chi tiết
+    parsed_path = urllib.parse.urlparse(url).path.strip("/")
+    segments = [seg for seg in parsed_path.split("/") if seg]
+    effective_segments = [s for s in segments if not _LOCALE_SEG_RE.match(s)]
+
+    if len(effective_segments) == 0:
+        # Trang chủ gốc (vd: https://www.lego.com/en-us) -> phạt nặng
+        score -= 60.0
+    elif len(effective_segments) <= 2 and any(
+        cat in parsed_path for cat in ("themes/", "categories/", "collections/", "brands/")
+    ) and matched_non_generic <= 1:
+        # Trang danh mục chung không chứa tên/mã sản phẩm cụ thể
+        score -= 20.0
+
+    if any(
+        marker in url
+        for marker in ("/product", "/products", "/p/", "/dp/", "/item/", "/san-pham", "-p-", ".html")
+    ):
+        score += 15.0
+
+    return score
+
+
 def _execute_ddgs_query(query: str, region: str, max_results: int) -> List[Dict[str, str]]:
     """
-    Thực thi truy vấn trên DDGS và trả về danh sách kết quả sản phẩm thương mại.
-    BẮT BUỘC: LỌC BỎ 100% CÁC TRANG WIKIPEDIA, FANDOM, TỪ ĐIỂN, TRANG NGOÀI LỀ VÀ LINK LỖI 404/HẾT HẠN.
+    Thực thi truy vấn trên DDGS, chấm điểm ưu tiên trang sản phẩm khớp từ khóa/SKU,
+    và loại bỏ 100% trang ngoài lề + link lỗi 404/hết hạn.
     """
     candidates: List[Dict[str, str]] = []
-    fetch_limit = max_results * 2 + 4
+    fetch_limit = max_results * 3 + 5
 
     try:
         with DDGS(timeout=6) as ddgs:
@@ -409,11 +476,15 @@ def _execute_ddgs_query(query: str, region: str, max_results: int) -> List[Dict[
     if not candidates:
         return []
 
-    # Kiểm tra song song tình trạng sống (không 404 / hết hạn) của các liên kết
-    with ThreadPoolExecutor(max_workers=min(6, len(candidates))) as executor:
-        alive_flags = list(executor.map(lambda c: _is_url_alive(c["href"]), candidates))
+    # Sắp xếp ưu tiên trang chứa từ khóa / mã SKU sản phẩm lên đầu, đẩy trang chủ xuống cuối
+    candidates.sort(key=lambda c: _score_search_result(c, query), reverse=True)
 
-    results = [c for c, alive in zip(candidates, alive_flags) if alive]
+    # Kiểm tra song song tình trạng sống (không 404 / hết hạn) trên nhóm ứng viên hàng đầu
+    top_candidates = candidates[: max_results * 2 + 2]
+    with ThreadPoolExecutor(max_workers=min(6, len(top_candidates))) as executor:
+        alive_flags = list(executor.map(lambda c: _is_url_alive(c["href"]), top_candidates))
+
+    results = [c for c, alive in zip(top_candidates, alive_flags) if alive]
     return results[:max_results]
 
 
@@ -443,7 +514,7 @@ def search_toy_info(
         return []
 
     # 1. Tầng 1: Tinh lọc từ khóa trọng tâm + Luôn thêm từ khóa đồ chơi
-    smart_query = extract_smart_query(keyword, max_words=4, region=region)
+    smart_query = extract_smart_query(keyword, max_words=5, region=region)
     if smart_query:
         if region != "wt-wt":
             with ThreadPoolExecutor(max_workers=2) as executor:
