@@ -179,7 +179,7 @@ def is_irrelevant_entry(url: str, title: str, body: str = "") -> bool:
     if any(img_site in u for img_site in [
         "pinterest.com", "wallpaperflare.com", "freepik.com", "shutterstock.com",
         "wikihow.com", "instructables.com", "bing.com/aclick", "googleadservices.com", "doubleclick.net",
-        "shopee.vn", "shopee.com", "facebook.com", "fb.com", "fb.watch"
+        "shopee.vn", "shopee.com", "facebook.com", "fb.com", "fb.watch", "shopee.co.th", "instagram.com"
     ]):
         return True
 
