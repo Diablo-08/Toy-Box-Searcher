@@ -1364,6 +1364,7 @@ OCR_TITLE_DICTIONARY: Set[str] = {
     "ROADSTER", "CONVERTIBLE", "CHALLENGER", "INTERCEPTOR", "DESTROYER",
     "GUARDIANS", "AVENGERS", "TRANSFORMERS", "HAULINATOR", "SPIDERMAN",
     "BATMOBILE", "MILLENNIUM", "FALCON", "STARFIGHTER", "TRANSPORTER",
+    "NINJAGO", "DRAGONS", "RISING", "SPINJITZU", "BATTLE",
 }
 
 
@@ -1694,7 +1695,10 @@ def extract_text_and_keywords(
         return [], "", False
 
     # Gộp các box OCR cùng hàng ngang gần nhau để giữ cụm tiêu đề liền mạch (vd: Space + Station)
+    # và sửa lỗi chính tả OCR 1 ký tự (vd: NINJAGU -> NINJAGO, DNAGONS -> DRAGONS) trước khi khớp dòng sản phẩm
     grouped_items_list = _group_horizontal_boxes(items_list)
+    for it in grouped_items_list:
+        it["text"] = correct_ocr_spelling(it["text"])
 
     # --- 3. GHÉP TOKEN LIỀN KỀ (N-GRAM MERGING) & KHAI THÁC TỌA ĐỘ BOUNDING BOX ---
     # Sinh các ứng viên ghép token (ví dụ: 'HOT' + 'WHEELS' -> 'HOT WHEELS' / 'HOTWHEELS')
