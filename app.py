@@ -33,34 +33,6 @@ st.set_page_config(
 
 st.markdown("""
     <style>
-        /* Giữ nút mở Sidebar bên trái hoạt động, chỉ ẩn các nút Fork, GitHub, Deploy và menu 3 chấm */
-        header[data-testid="stHeader"] {
-            background: transparent !important;
-        }
-        header[data-testid="stHeader"] div[data-testid="stToolbarActions"],
-        header[data-testid="stHeader"] div[data-testid="stAppDeployButton"],
-        header[data-testid="stHeader"] span[data-testid="stMainMenu"],
-        header[data-testid="stHeader"] div[data-testid="stMainMenu"] {
-            display: none !important;
-            visibility: hidden !important;
-        }
-        header[data-testid="stHeader"] button[data-testid="stExpandSidebarButton"] {
-            visibility: visible !important;
-            pointer-events: auto !important;
-        }
-        header[data-testid="stHeader"] div[data-testid="stDecoration"] {
-            display: none !important;
-            visibility: hidden !important;
-        }
-        
-        /* Ẩn triệt để cụm nút badge / avatar / vương miện ở góc dưới bên phải */
-        div[class*="viewerBadge"], 
-        div[data-testid="stStatusWidget"],
-        footer {
-            display: none !important;
-            visibility: hidden !important;
-        }
-        
         /* Cân đối lại khoảng trắng phía trên cho giao diện khít đẹp */
         .block-container {
             padding-top: 1rem !important;
