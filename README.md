@@ -14,7 +14,7 @@ Hệ thống thị giác máy tính kết hợp AI đa phương thức thông mi
 | RAM | 4 GB trở lên (8 GB khuyên dùng) |
 | CPU | Bất kỳ (Intel/AMD x86-64) |
 | GPU | **Không cần** (CPU-only) |
-| Kết nối mạng | Cần để tìm kiếm sản phẩm & gọi AI bổ trợ (DuckDuckGo, Gemini API) |
+| Kết nối mạng | Cần để tìm kiếm sản phẩm & gọi AI bổ trợ (Serper.dev / DuckDuckGo, Gemini API) |
 
 ---
 
@@ -35,15 +35,17 @@ pip install -r requirements.txt
 
 > ⚠️ **Lưu ý:** `paddlepaddle` và `paddleocr` có kích thước lớn (~1.5 GB). Lần đầu tải về mô hình có thể mất 5–15 phút tùy tốc độ mạng. Các lần chạy sau sẽ dùng bộ nhớ cache cục bộ.
 
-### Bước 3 — Cấu hình API Key Gemini Flash (Khuyên dùng cho tính năng Hybrid)
+### Bước 3 — Cấu hình API Key (Khuyên dùng)
 
-Để kích hoạt tính năng **Hybrid AI Fallback** khi gặp ảnh khó/mờ/lóa sáng, tạo tệp `.streamlit/secrets.toml` trong thư mục dự án:
+Tạo tệp `.streamlit/secrets.toml` trong thư mục dự án (hoặc cấu hình trong **Settings → Secrets** trên Streamlit Cloud):
 
 ```toml
 GOOGLE_API_KEY = "AIzaSy..."
+SERPER_API_KEY = "your_serper_api_key"
 ```
 
-*(Lấy API key miễn phí tại [Google AI Studio](https://aistudio.google.com/). Nếu không cấu hình key, hệ thống vẫn hoạt động bình thường bằng PaddleOCR cục bộ).*
+- `GOOGLE_API_KEY`: Kích hoạt **Hybrid AI Fallback** (Gemini Flash) khi gặp ảnh khó/mờ/lóa sáng (lấy miễn phí tại [Google AI Studio](https://aistudio.google.com/)).
+- `SERPER_API_KEY`: Kích hoạt tìm kiếm **Google Search API chính thức qua Serper.dev** (tặng 2.500 lượt miễn phí tại [serper.dev](https://serper.dev/), trả kết quả chuẩn xác theo khu vực Việt Nam / Toàn cầu). Nếu chưa cấu hình, hệ thống tự động dự phòng sang Google Search Grounding và `ddgs`.
 
 ### Bước 4 — Chạy ứng dụng
 
@@ -64,7 +66,7 @@ toy_box_searcher/
 ├── ocr_extractor.py     # Nhận diện chữ PaddleOCR + pipeline trích xuất từ khóa nâng cao
 ├── gemini_fallback.py   # Hybrid AI fallback dùng Google GenAI SDK (google.genai Client)
 ├── preprocessing.py     # Tiền xử lý ảnh (CLAHE, Bilateral Filter, Unsharp Masking)
-├── search_engine.py     # Tìm kiếm DuckDuckGo + xếp hạng truy vấn + lọc thông tin ngoài lề
+├── search_engine.py     # Tìm kiếm đa tầng (Serper.dev + Grounding + ddgs), xếp hạng & kiểm tra link 404
 ├── requirements.txt     # Danh sách thư viện phụ thuộc
 └── README.md            # Tài liệu hướng dẫn (file này)
 ```
@@ -84,29 +86,35 @@ toy_box_searcher/
         ▼
 🔍  ocr_extractor.py
    ├── run_ocr()                  → PaddleOCR 3.x predict() trích xuất text + rec_boxes
+   ├── _group_horizontal_boxes()  → Gộp các hộp chữ cùng hàng ngang gần nhau
    ├── Geometry Boost             → Tọa độ Y & chiều cao bbox: tăng điểm chữ to ở nửa trên hộp
    ├── normalize_ocr_confusions() → Chuẩn hóa lỗi OCR số/chữ: 0↔O, 1↔I/l, 5↔S, 8↔B
+   ├── correct_ocr_spelling()     → Hiệu chỉnh lỗi chính tả OCR 1 ký tự theo từ điển tiêu đề
    ├── N-gram Token Merging       → Ghép cặp từ/box liền kề bị detector tách rời
    ├── split_glued_words()        → Tách từ dính liền (tiền tố, CamelCase) do font cách điệu
-   ├── is_noise_text()            → Lọc rác bao bì, cảnh báo an toàn & thông tin pháp lý đa ngữ
+   ├── is_noise_text()            → Lọc rác bao bì, số lô đầu 0, mảnh cắt xén & cảnh báo đa ngữ
    ├── match_brand()              → Exact match → Spaceless → Levenshtein/Ratio (chặn len < 4)
    ├── match_product_line()       → So khớp dòng sản phẩm theo cấu trúc phân cấp thương hiệu
    ├── extract_sku_or_model()     → Regex trích xuất mã SKU/Model + lọc loại trừ thông số kỹ thuật
    ├── Fuzzy Deduplication        → Khử trùng lặp các biến thể lỗi chính tả OCR của cùng 1 từ
-   ├── Hybrid Fallback            → Kích hoạt Gemini Flash nếu từ khóa < 2 hoặc tin cậy < 0.75
-   └── extract_text_and_keywords()→ Tổng hợp & giữ nguyên thứ tự tự nhiên (natural order)
+   ├── Hybrid Fallback            → Kích hoạt Gemini Flash nếu thiếu thương hiệu / từ khóa / tin cậy thấp
+   └── extract_text_and_keywords()→ Sắp xếp tiêu đề theo thứ tự đọc tự nhiên (trên→dưới, trái→phải)
         │
         ▼
 🌐  search_engine.py
-   ├── extract_smart_query()      → Chấm điểm lượng thông tin + gắn hậu tố chuyên biệt "toys"
-   ├── is_irrelevant_entry()      → Chặn triệt để Wikipedia, Fandom, Wikia, từ điển
-   ├── ThreadPoolExecutor         → Truy vấn song song vn-vi + wt-wt
-   └── search_toy_info()          → 3 tầng fallback, cache kết quả 1 giờ
+   ├── extract_smart_query()      → Chấm điểm lượng thông tin + gắn hậu tố "đồ chơi" (VN) / "toys" (Global)
+   ├── _search_with_serper()      → Tầng 0A: Google Search API (Serper.dev) phân tách khu vực VN / Toàn cầu
+   ├── _search_with_gemini_grounding() → Tầng 0B: Google Search Grounding (nếu có quota)
+   ├── _execute_ddgs_query()      → Tầng 1–3: Dự phòng ddgs (us-en cho toàn cầu, gộp khu vực)
+   ├── _score_search_result()     → Ưu tiên trang chi tiết sản phẩm/SKU, đẩy trang chủ gốc xuống cuối
+   ├── is_irrelevant_entry()      → Chặn Wikipedia, Fandom, từ điển, trang hướng dẫn & link quảng cáo
+   └── _is_url_alive()            → Kiểm tra song song HTTP loại bỏ link 404/410/hết hạn
         │
         ▼
 🖥️  app.py (Streamlit UI)
+   ├── Hiển thị danh sách từng bước xử lý theo thời gian thực (render_execution_steps)
+   ├── 3 tab ảnh: Ảnh gốc chuẩn hóa / Ảnh tăng cường / Khoanh vùng chữ OCR (chống đè chữ)
    ├── Bảng OCR kèm màu trạng thái & độ tin cậy
-   ├── Huy hiệu nhận diện Hybrid (⚡ Flash OCR / 🤖 Gemini Flash)
    ├── Ô tìm kiếm thông minh tự động duy trì hậu tố "toys"
    └── Thẻ kết quả tìm kiếm chi tiết, trực quan
 ```
@@ -188,7 +196,7 @@ Hệ thống kết hợp mô hình OCR sâu truyền thống chạy trên CPU v�
 ┌────────────────────────────────────────────────────────┐│
 │  TẦNG 2: Google Gemini Flash Vision Fallback           ││
 │  - Sử dụng Google GenAI SDK mới (google-genai Client)  ││
-│  - Tự động gọi: gemini-2.5-flash / gemini-1.5-flash    ││
+│  - Tự động gọi: gemini-flash-latest / gemini-3.5-flash-lite ││
 │  - Đọc nhãn bao bì phức tạp, nhận diện ngữ cảnh đồ chơi││
 │  - Trích xuất: Brand, Product Line, SKU / Set Number   ││
 └────────────────────────────────────────────────────────┘│
@@ -202,10 +210,10 @@ Hệ thống kết hợp mô hình OCR sâu truyền thống chạy trên CPU v�
            │
            ▼
 ┌────────────────────────────────────────────────────────┐
-│  TÌM KIẾM SẢN PHẨM (DuckDuckGo Search)                 │
-│  - Luôn gắn hậu tố chuyên biệt "toys" ở cuối truy vấn  │
-│  - Lọc bỏ 100% Wikipedia, Fandom, Wikia, từ điển       │
-│  - Song song khu vực vn-vi & toàn cầu wt-wt            │
+│  TÌM KIẾM SẢN PHẨM ĐA TẦNG (Serper.dev + ddgs)         │
+│  - Tách biệt "đồ chơi" (VN) và "toys" (Toàn cầu)       │
+│  - Chấm điểm trang sản phẩm/SKU, đẩy trang chủ xuống   │
+│  - Lọc 100% Wikipedia/quảng cáo & kiểm tra link 404    │
 └────────────────────────────────────────────────────────┘
 ```
 
@@ -244,11 +252,10 @@ Hệ thống kết hợp mô hình OCR sâu truyền thống chạy trên CPU v�
 - Sử dụng chuẩn `genai.Client(api_key=...)` mới nhất của Google, thay thế cho thư viện cũ đã deprecated.
 - Tự động chuyển đổi ảnh OpenCV/PIL thành buffer ảnh chuẩn và gửi kèm prompt tối ưu nhận diện đồ chơi.
 
-### 4. 🔍 DuckDuckGo Search (`ddgs`) — Tìm kiếm thông tin sản phẩm
-- **Phiên bản:** `>= 9.0.0`
-- **Tự động gắn hậu tố `"toys"`:** Giúp công cụ tìm kiếm hiểu rõ ngữ cảnh đồ chơi, tránh nhầm lẫn sang các đối tượng cùng tên ngoài đời thực.
-- **Lọc trang thông tin không mong muốn:** Bộ lọc `is_irrelevant_entry()` loại bỏ triệt để Wikipedia, Wikimedia, Fandom, Wikia và các trang từ điển, ưu tiên các trang thương mại, video thực tế và trang sản phẩm chính hãng.
-- **Bảo toàn thứ tự từ:** Không xáo trộn thứ tự từ khóa theo điểm số, giữ nguyên cấu trúc tên sản phẩm gốc.
+### 4. 🔍 Serper.dev Google Search API & `ddgs` — Tìm kiếm thông tin sản phẩm
+- **Ưu tiên Serper.dev (`SERPER_API_KEY`):** Truy vấn trực tiếp Google Search theo khu vực (`gl="vn", hl="vi"` với hậu tố `"đồ chơi"` cho Việt Nam; `gl="us", hl="en"` với hậu tố `"toys"` cho Toàn cầu).
+- **Dự phòng đa tầng:** Tự động chuyển sang Google Search Grounding hoặc `ddgs >= 9.0.0` khi không có key hoặc hết quota.
+- **Xếp hạng & Kiểm tra link sống (`requests`):** Ưu tiên các trang chi tiết sản phẩm khớp mã SKU/từ khóa, đẩy trang chủ gốc xuống cuối, loại bỏ Wikipedia/Fandom/quảng cáo và kiểm tra song song HTTP để lọc bỏ link `404`/`410`/hết hạn.
 
 ### 5. 🔤 RapidFuzz — So khớp chuỗi xấp xỉ
 - **Phiên bản:** `>= 3.0.0`
