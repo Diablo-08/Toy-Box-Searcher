@@ -1669,10 +1669,20 @@ def extract_text_and_keywords(
             if len(w_compact) >= 3 and (w_compact in seen_compact or seen_compact in w_compact):
                 return
             # 3. Khử trùng lặp lỗi chính tả OCR (Fuzzy Deduplication):
-            # Ví dụ: 'thehaulinator' vs 'tehaulinatoa' (fuzz.ratio >= 75 hoặc Levenshtein dist <= 2)
+            # - Từ >= 5 ký tự: fuzz.ratio >= 75 hoặc Levenshtein <= 2
             if len(w_compact) >= 5 and len(seen_compact) >= 5:
                 if fuzz.ratio(w_compact, seen_compact) >= 75.0 or Levenshtein.distance(w_compact, seen_compact) <= 2:
                     return
+            # - Từ ngắn 3-4 ký tự bị sai 1 ký tự so với thương hiệu/dòng sản phẩm đã có (vd: CTY vs CITY, TEGO/TECO vs LEGO)
+            if 3 <= len(w_compact) <= 4 and len(seen_compact) >= 3 and abs(len(w_compact) - len(seen_compact)) <= 1:
+                if Levenshtein.distance(w_compact, seen_compact) <= 1:
+                    verified_words = {
+                        re.sub(r"[\s/:-]", "", bw.lower())
+                        for src in (seen_brands | seen_lines)
+                        for bw in src.split()
+                    }
+                    if seen_compact in verified_words:
+                        return
 
         seen_tokens_lower.add(w_lower)
         keyword_tokens.append(w)
