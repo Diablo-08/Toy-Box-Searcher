@@ -45,7 +45,7 @@ SERPER_API_KEY = "your_serper_api_key"
 ```
 
 - `GOOGLE_API_KEY`: Kích hoạt **Hybrid AI Fallback** (Gemini Flash) khi gặp ảnh khó/mờ/lóa sáng (lấy miễn phí tại [Google AI Studio](https://aistudio.google.com/)).
-- `SERPER_API_KEY`: Kích hoạt tìm kiếm **Google Search API chính thức qua Serper.dev** (tặng 2.500 lượt miễn phí tại [serper.dev](https://serper.dev/), trả kết quả chuẩn xác theo khu vực Việt Nam / Toàn cầu). Nếu chưa cấu hình, hệ thống tự động dự phòng sang Google Search Grounding và `ddgs`.
+- `SERPER_API_KEY`: Kích hoạt tìm kiếm **Google Search API chính thức qua Serper.dev** (tặng 2.500 lượt miễn phí tại [serper.dev](https://serper.dev/), trả kết quả chuẩn xác theo khu vực Việt Nam / Toàn cầu). Nếu chưa cấu hình, hệ thống tự động dự phòng sang `ddgs`.
 
 ### Bước 4 — Chạy ứng dụng
 
@@ -66,7 +66,7 @@ toy_box_searcher/
 ├── ocr_extractor.py     # Nhận diện chữ PaddleOCR + pipeline trích xuất từ khóa nâng cao
 ├── gemini_fallback.py   # Hybrid AI fallback dùng Google GenAI SDK (google.genai Client)
 ├── preprocessing.py     # Tiền xử lý ảnh (CLAHE, Bilateral Filter, Unsharp Masking)
-├── search_engine.py     # Tìm kiếm đa tầng (Serper.dev + Grounding + ddgs), xếp hạng & kiểm tra link 404
+├── search_engine.py     # Tìm kiếm đa tầng (Serper.dev + ddgs), xếp hạng & kiểm tra link 404
 ├── requirements.txt     # Danh sách thư viện phụ thuộc
 └── README.md            # Tài liệu hướng dẫn (file này)
 ```
@@ -103,8 +103,7 @@ toy_box_searcher/
         ▼
 🌐  search_engine.py
    ├── extract_smart_query()      → Chấm điểm lượng thông tin + gắn hậu tố "đồ chơi" (VN) / "toys" (Global)
-   ├── _search_with_serper()      → Tầng 0A: Google Search API (Serper.dev) phân tách khu vực VN / Toàn cầu
-   ├── _search_with_gemini_grounding() → Tầng 0B: Google Search Grounding (nếu có quota)
+   ├── _search_with_serper()      → Tầng 0: Google Search API (Serper.dev) phân tách khu vực VN / Toàn cầu
    ├── _execute_ddgs_query()      → Tầng 1–3: Dự phòng ddgs (us-en cho toàn cầu, gộp khu vực)
    ├── _score_search_result()     → Ưu tiên trang chi tiết sản phẩm/SKU, đẩy trang chủ gốc xuống cuối
    ├── is_irrelevant_entry()      → Chặn Wikipedia, Fandom, từ điển, trang hướng dẫn & link quảng cáo
@@ -254,7 +253,7 @@ Hệ thống kết hợp mô hình OCR sâu truyền thống chạy trên CPU v�
 
 ### 4. 🔍 Serper.dev Google Search API & `ddgs` — Tìm kiếm thông tin sản phẩm
 - **Ưu tiên Serper.dev (`SERPER_API_KEY`):** Truy vấn trực tiếp Google Search theo khu vực (`gl="vn", hl="vi"` với hậu tố `"đồ chơi"` cho Việt Nam; `gl="us", hl="en"` với hậu tố `"toys"` cho Toàn cầu).
-- **Dự phòng đa tầng:** Tự động chuyển sang Google Search Grounding hoặc `ddgs >= 9.0.0` khi không có key hoặc hết quota.
+- **Dự phòng:** Tự động chuyển sang `ddgs >= 9.0.0` khi không có key hoặc hết quota.
 - **Xếp hạng & Kiểm tra link sống (`requests`):** Ưu tiên các trang chi tiết sản phẩm khớp mã SKU/từ khóa, đẩy trang chủ gốc xuống cuối, loại bỏ Wikipedia/Fandom/quảng cáo và kiểm tra song song HTTP để lọc bỏ link `404`/`410`/hết hạn.
 
 ### 5. 🔤 RapidFuzz — So khớp chuỗi xấp xỉ
