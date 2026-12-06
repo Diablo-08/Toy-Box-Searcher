@@ -65,6 +65,7 @@ TOY_VOCABULARY = {
     # Loại phương tiện
     "car", "cars", "truck", "trucks", "train", "trains", "plane", "planes",
     "vehicle", "vehicles", "racing", "speed", "hypercar", "supercar", "muscle",
+    "motorsport", "dtm", "pit", "stop", "rally", "drift", "formula", "gt3", "gt2",
     "convertible", "suv", "motorcycle", "helicopter", "submarine", "spaceship",
     "crawler", "trailer", "loader", "excavator", "bulldozer", "forklift", "hauler",
     # Loại sản phẩm & Đồ chơi mô hình
@@ -668,7 +669,7 @@ def search_toy_info(
         return []
 
     # 0. Tầng 0 (Ưu tiên cao nhất): Google Search API chính thức qua Serper.dev
-    smart_query = extract_smart_query(keyword, max_words=5, region=region)
+    smart_query = extract_smart_query(keyword, max_words=10, region=region)
     if smart_query:
         serper_results = _search_with_serper(smart_query, region, max_results)
         if serper_results:

@@ -650,7 +650,6 @@ if st.session_state.image_original_bgr is not None:
                     else:
                         kw_tokens.append("TOYS" if current_kw.isupper() else "toys")
                     current_kw = " ".join(kw_tokens).strip()
-                    st.session_state.keyword_box = current_kw
 
                 try:
                     render_execution_steps(
